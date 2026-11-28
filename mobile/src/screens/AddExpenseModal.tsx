@@ -312,9 +312,9 @@ export function AddExpenseModal({ route, navigation }: Props) {
             styles.saveBtn,
             {
               backgroundColor: colors.primary,
-              borderBottomWidth: 3,
-              borderBottomColor: colors.primaryPressed,
-              opacity: pressed ? 0.85 : 1,
+              borderBottomWidth: pressed ? 2 : 4,
+              borderBottomColor: colors.primaryLip,
+              transform: [{ translateY: pressed ? 2 : 0 }],
             },
           ]}
         >

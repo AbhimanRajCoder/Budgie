@@ -95,9 +95,10 @@ export function LoginScreen({ navigation }: Props) {
               styles.button,
               {
                 backgroundColor: colors.primary,
-                borderBottomWidth: 3,
-                borderBottomColor: colors.primaryPressed,
-                opacity: pressed || loading ? 0.85 : 1,
+                borderBottomWidth: pressed ? 2 : 4,
+                borderBottomColor: colors.primaryLip,
+                transform: [{ translateY: pressed ? 2 : 0 }],
+                opacity: loading ? 0.7 : 1,
               },
             ]}
           >

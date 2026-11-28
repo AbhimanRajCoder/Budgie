@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BudgieMascot } from '../components/BudgieMascot';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useApp } from '../context/AppContext';
 import { CATEGORIES, CATEGORY_MAP, LAST_MONTH_TOTAL } from '../data/mockData';
@@ -20,7 +21,7 @@ import {
 } from '../utils/finance';
 
 export function InsightsScreen() {
-  const { expenses, colors, settings } = useApp();
+  const { expenses, colors, settings, gamification } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const monthExpenses = getCurrentMonthExpenses(expenses);
@@ -33,7 +34,6 @@ export function InsightsScreen() {
       ? Math.round(((thisMonthTotal - LAST_MONTH_TOTAL) / LAST_MONTH_TOTAL) * 100)
       : 0;
 
-  // Daily totals (last 5 active days)
   const byDayMap: Record<string, number> = {};
   for (const e of monthExpenses) {
     byDayMap[e.date] = (byDayMap[e.date] || 0) + e.amount;
@@ -47,14 +47,66 @@ export function InsightsScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
       <OfflineBanner />
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: colors.text }]}>Smart Insights</Text>
+        <Text style={[styles.title, { color: colors.text }]}>Spending Detective</Text>
+
+        <BudgieMascot
+          mood="detective"
+          accessory={gamification.equippedAccessory}
+          message={
+            anomalies.length > 0
+              ? `Found ${anomalies.length} unusual spending clue(s) and ${recurring.length} repeating bills!`
+              : 'Your spending pace is steady and predictable this month!'
+          }
+        />
+
+        {/* Achievement Collection */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+          ]}
+        >
+          <Text style={[styles.sectionTitle, { color: colors.text }]}>Achievement Collection</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.achRow}>
+            {gamification.achievements.map((ach) => (
+              <View
+                key={ach.id}
+                style={[
+                  styles.achBadge,
+                  {
+                    backgroundColor: ach.unlocked ? colors.surfaceRecessed : colors.background,
+                    borderColor: ach.unlocked ? ach.color : colors.border,
+                    opacity: ach.unlocked ? 1 : 0.45,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.achIcon,
+                    { backgroundColor: ach.unlocked ? ach.color : colors.border },
+                  ]}
+                >
+                  <Ionicons name={ach.icon as any} size={20} color="#FFFFFF" />
+                </View>
+                <Text style={[styles.achTitle, { color: colors.text }]} numberOfLines={1}>
+                  {ach.title}
+                </Text>
+                <Text style={[styles.achDesc, { color: colors.textSecondary }]} numberOfLines={2}>
+                  {ach.description}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
 
         {monthExpenses.length < 3 ? (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Ionicons name="analytics-outline" size={28} color={colors.primary} />
-            <Text style={[styles.cardTitle, { color: colors.text, marginTop: spacing.sm }]}>
-              Not enough data yet
-            </Text>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.text }]}>Not enough clues yet</Text>
             <Text style={[styles.sub, { color: colors.textSecondary }]}>
               Log at least 3 expenses this month to unlock forecasts, anomaly detection, and comparisons.
             </Text>
@@ -63,34 +115,49 @@ export function InsightsScreen() {
           <>
             {/* Summary & Comparison */}
             <View style={styles.row}>
-              <View style={[styles.halfCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.smallLabel, { color: colors.textSecondary }]}>Vs. Last Month</Text>
+              <View
+                style={[
+                  styles.halfCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.smallLabel, { color: colors.textSecondary }]}>VS. LAST MONTH</Text>
                 <Text
                   style={[
                     styles.bigVal,
-                    { color: diffPct > 0 ? colors.danger : colors.success },
+                    { color: diffPct > 0 ? colors.danger : colors.primary },
                   ]}
                 >
                   {diffPct > 0 ? `+${diffPct}%` : `${diffPct}%`}
                 </Text>
                 <Text style={[styles.smallSub, { color: colors.textMuted }]}>
-                  Last month: {formatCurrency(LAST_MONTH_TOTAL, settings.currencySymbol)}
+                  Last: {formatCurrency(LAST_MONTH_TOTAL, settings.currencySymbol)}
                 </Text>
               </View>
 
-              <View style={[styles.halfCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.smallLabel, { color: colors.textSecondary }]}>Month-End Forecast</Text>
-                <Text style={[styles.bigVal, { color: colors.primary }]}>
+              <View
+                style={[
+                  styles.halfCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.smallLabel, { color: colors.textSecondary }]}>MONTH FORECAST</Text>
+                <Text style={[styles.bigVal, { color: colors.secondary }]}>
                   {formatCurrency(forecast, settings.currencySymbol)}
                 </Text>
                 <Text style={[styles.smallSub, { color: colors.textMuted }]}>
-                  Based on current pace
+                  At current pace
                 </Text>
               </View>
             </View>
 
             {/* Daily Breakdown */}
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+              ]}
+            >
               <Text style={[styles.sectionTitle, { color: colors.text }]}>Recent Daily Spend</Text>
               {dailyEntries.map(([day, total]) => (
                 <View key={day} style={styles.barRow}>
@@ -99,7 +166,7 @@ export function InsightsScreen() {
                     <View
                       style={[
                         styles.barFill,
-                        { width: `${(total / maxDaily) * 100}%`, backgroundColor: colors.primary },
+                        { width: `${(total / maxDaily) * 100}%`, backgroundColor: colors.secondary },
                       ]}
                     />
                   </View>
@@ -111,7 +178,12 @@ export function InsightsScreen() {
             </View>
 
             {/* Category Breakdown */}
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+              ]}
+            >
               <Text style={[styles.sectionTitle, { color: colors.text }]}>By Category</Text>
               {CATEGORIES.map((cat) => {
                 const spent = getCategorySpend(expenses, cat.id);
@@ -134,22 +206,27 @@ export function InsightsScreen() {
 
             {/* Anomalies */}
             {anomalies.length > 0 && (
-              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Anomaly Detection</Text>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Anomaly Clues</Text>
                 {anomalies.map((item) => (
                   <Pressable
                     key={item.id}
                     onPress={() => navigation.navigate('ExpenseDetail', { expenseId: item.id })}
                     style={styles.itemRow}
                   >
-                    <Ionicons name="warning-outline" size={18} color={colors.warning} />
+                    <Ionicons name="warning" size={18} color={colors.goldLip} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.itemTitle, { color: colors.text }]}>{item.merchant}</Text>
                       <Text style={[styles.itemSub, { color: colors.textSecondary }]}>
                         Larger than usual for {CATEGORY_MAP[item.category].label}
                       </Text>
                     </View>
-                    <Text style={[styles.itemVal, { color: colors.warning }]}>
+                    <Text style={[styles.itemVal, { color: colors.goldLip }]}>
                       {formatCurrency(item.amount, settings.currencySymbol)}
                     </Text>
                   </Pressable>
@@ -159,15 +236,20 @@ export function InsightsScreen() {
 
             {/* Recurring Charges */}
             {recurring.length > 0 && (
-              <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Recurring Charges</Text>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+                ]}
+              >
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>Recurring Bills</Text>
                 {recurring.map((item) => (
                   <Pressable
                     key={item.id}
                     onPress={() => navigation.navigate('ExpenseDetail', { expenseId: item.id })}
                     style={styles.itemRow}
                   >
-                    <Ionicons name="repeat-outline" size={18} color={colors.primary} />
+                    <Ionicons name="repeat" size={18} color={colors.secondary} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.itemTitle, { color: colors.text }]}>{item.merchant}</Text>
                       <Text style={[styles.itemSub, { color: colors.textSecondary }]}>
@@ -191,37 +273,57 @@ export function InsightsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  title: { fontSize: 26, fontWeight: '800', marginBottom: spacing.lg },
+  title: { fontSize: 26, fontWeight: '800', marginBottom: spacing.md },
+  achRow: { gap: spacing.sm },
+  achBadge: {
+    width: 122,
+    padding: spacing.sm + 2,
+    borderRadius: radius.md,
+    borderWidth: 2,
+    alignItems: 'center',
+  },
+  achIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
+  achTitle: { fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  achDesc: { fontSize: 10, fontWeight: '600', textAlign: 'center', marginTop: 2 },
   row: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
   halfCard: {
     flex: 1,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
+    borderBottomWidth: 4,
   },
-  smallLabel: { fontSize: 12, fontWeight: '600' },
+  smallLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
   bigVal: { fontSize: 22, fontWeight: '800', marginTop: 4, fontVariant: ['tabular-nums'] },
-  smallSub: { fontSize: 11, marginTop: 2 },
+  smallSub: { fontSize: 11, fontWeight: '600', marginTop: 2 },
   card: {
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     marginBottom: spacing.md,
   },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
-  sub: { fontSize: 13, marginTop: 4 },
-  sectionTitle: { fontSize: 16, fontWeight: '700', marginBottom: spacing.sm },
+  cardTitle: { fontSize: 17, fontWeight: '800' },
+  sub: { fontSize: 13, fontWeight: '600', marginTop: 4 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', marginBottom: spacing.sm },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm },
-  dayLabel: { width: 46, fontSize: 12, fontWeight: '600' },
-  barTrack: { flex: 1, height: 8, borderRadius: radius.full, overflow: 'hidden' },
+  dayLabel: { width: 46, fontSize: 12, fontWeight: '700' },
+  barTrack: { flex: 1, height: 12, borderRadius: radius.full, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: radius.full },
-  dayAmount: { width: 64, textAlign: 'right', fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  dayAmount: { width: 64, textAlign: 'right', fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   catRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
-  dot: { width: 10, height: 10, borderRadius: radius.full },
-  catLabel: { flex: 1, fontSize: 14, fontWeight: '500' },
-  catAmount: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  dot: { width: 12, height: 12, borderRadius: radius.full },
+  catLabel: { flex: 1, fontSize: 14, fontWeight: '700' },
+  catAmount: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
   itemRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 8 },
-  itemTitle: { fontSize: 14, fontWeight: '600' },
-  itemSub: { fontSize: 12 },
-  itemVal: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  itemTitle: { fontSize: 14, fontWeight: '700' },
+  itemSub: { fontSize: 12, fontWeight: '600' },
+  itemVal: { fontSize: 14, fontWeight: '800', fontVariant: ['tabular-nums'] },
 });

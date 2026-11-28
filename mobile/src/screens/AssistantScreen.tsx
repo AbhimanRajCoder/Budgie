@@ -14,6 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BudgieMascot } from '../components/BudgieMascot';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
@@ -34,6 +35,8 @@ export function AssistantScreen() {
     sendChatMessage,
     isAssistantTyping,
     colors,
+    gamification,
+    mascotMood,
   } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const listRef = useRef<FlatList<ChatMessage>>(null);
@@ -52,8 +55,10 @@ export function AssistantScreen() {
             styles.bubble,
             {
               backgroundColor: isUser ? colors.userBubble : colors.assistantBubble,
-              borderColor: isUser ? colors.userBubble : colors.border,
-              borderWidth: isUser ? 0 : 1,
+              borderColor: isUser ? colors.secondaryLip : colors.border,
+              borderBottomColor: isUser ? colors.secondaryLip : colors.borderStrong,
+              borderWidth: isUser ? 0 : 2,
+              borderBottomWidth: 3,
             },
           ]}
         >
@@ -70,7 +75,7 @@ export function AssistantScreen() {
             <View
               style={[
                 styles.confirmCard,
-                { backgroundColor: colors.background, borderColor: colors.border },
+                { backgroundColor: colors.primarySoft, borderColor: colors.primaryOutline },
               ]}
             >
               <Text style={[styles.cardTitle, { color: colors.text }]}>{item.card.title}</Text>
@@ -88,8 +93,8 @@ export function AssistantScreen() {
                   }}
                   style={styles.cardAction}
                 >
-                  <Text style={[styles.cardActionText, { color: colors.primary }]}>
-                    {item.card.actionLabel} →
+                  <Text style={[styles.cardActionText, { color: colors.primaryLip }]}>
+                    {item.card.actionLabel.toUpperCase()} →
                   </Text>
                 </Pressable>
               )}
@@ -125,13 +130,11 @@ export function AssistantScreen() {
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
       <OfflineBanner />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
-        <View style={[styles.botAvatar, { backgroundColor: colors.primarySoft }]}>
-          <Ionicons name="sparkles" size={18} color={colors.primary} />
-        </View>
-        <View>
+        <BudgieMascot size="sm" mood={mascotMood} accessory={gamification.equippedAccessory} />
+        <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: colors.text }]}>Ask Budgie</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Quick add, questions & budget commands
+            +15 XP per chat quest · Natural language logging
           </Text>
         </View>
       </View>
@@ -154,7 +157,13 @@ export function AssistantScreen() {
                 <View
                   style={[
                     styles.bubble,
-                    { backgroundColor: colors.assistantBubble, borderColor: colors.border, borderWidth: 1 },
+                    {
+                      backgroundColor: colors.assistantBubble,
+                      borderColor: colors.border,
+                      borderBottomColor: colors.borderStrong,
+                      borderWidth: 2,
+                      borderBottomWidth: 3,
+                    },
                   ]}
                 >
                   <Text style={[styles.typingText, { color: colors.textSecondary }]}>
@@ -166,7 +175,7 @@ export function AssistantScreen() {
           }
         />
 
-        {/* Suggestion Chips */}
+        {/* Lingot Lime Outlined Suggestion Chips */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -179,10 +188,10 @@ export function AssistantScreen() {
               onPress={() => sendChatMessage(s)}
               style={[
                 styles.suggestionChip,
-                { backgroundColor: colors.surface, borderColor: colors.border },
+                { backgroundColor: colors.surface, borderColor: colors.primaryOutline },
               ]}
             >
-              <Text style={[styles.suggestionText, { color: colors.primary }]}>{s}</Text>
+              <Text style={[styles.suggestionText, { color: colors.primaryLip }]}>{s}</Text>
             </Pressable>
           ))}
         </ScrollView>
@@ -197,7 +206,7 @@ export function AssistantScreen() {
             multiline
             style={[
               styles.input,
-              { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
+              { color: colors.text, backgroundColor: colors.surfaceRecessed, borderColor: colors.border },
             ]}
           />
           <Pressable
@@ -207,6 +216,7 @@ export function AssistantScreen() {
               styles.sendBtn,
               {
                 backgroundColor: chatDraft.trim() ? colors.primary : colors.border,
+                borderBottomColor: chatDraft.trim() ? colors.primaryLip : colors.borderStrong,
                 opacity: pressed ? 0.85 : 1,
               },
             ]}
@@ -230,17 +240,10 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  botAvatar: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderBottomWidth: 2,
   },
   title: { fontSize: 18, fontWeight: '800' },
-  subtitle: { fontSize: 12 },
+  subtitle: { fontSize: 12, fontWeight: '600' },
   listContent: { padding: spacing.lg, gap: spacing.md },
   msgRow: { marginBottom: spacing.xs },
   msgRowRight: { alignItems: 'flex-end' },
@@ -248,54 +251,55 @@ const styles = StyleSheet.create({
   bubble: {
     maxWidth: '80%',
     paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radius.lg,
+    paddingVertical: spacing.sm + 3,
+    borderRadius: radius.md,
   },
-  bubbleText: { fontSize: 15, lineHeight: 20 },
-  typingText: { fontSize: 14, fontStyle: 'italic' },
+  bubbleText: { fontSize: 15, fontWeight: '500', lineHeight: 21 },
+  typingText: { fontSize: 14, fontStyle: 'italic', fontWeight: '600' },
   confirmCard: {
     marginTop: spacing.sm,
     padding: spacing.sm + 2,
     borderRadius: radius.sm,
-    borderWidth: 1,
+    borderWidth: 2,
   },
-  cardTitle: { fontSize: 14, fontWeight: '700' },
-  cardSub: { fontSize: 12, marginTop: 2 },
+  cardTitle: { fontSize: 14, fontWeight: '800' },
+  cardSub: { fontSize: 12, fontWeight: '600', marginTop: 2 },
   cardAction: { marginTop: spacing.xs + 2 },
-  cardActionText: { fontSize: 13, fontWeight: '700' },
+  cardActionText: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4 },
   statusRow: { marginTop: 4, paddingHorizontal: 4 },
   retryRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  statusText: { fontSize: 11, fontWeight: '600' },
-  suggestionsScroll: { maxHeight: 42 },
+  statusText: { fontSize: 11, fontWeight: '700' },
+  suggestionsScroll: { maxHeight: 44 },
   suggestionsRow: { paddingHorizontal: spacing.md, gap: spacing.xs, alignItems: 'center' },
   suggestionChip: {
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: radius.full,
-    borderWidth: 1,
+    borderWidth: 2,
   },
-  suggestionText: { fontSize: 12, fontWeight: '600' },
+  suggestionText: { fontSize: 12, fontWeight: '700' },
   inputBar: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: spacing.sm,
     padding: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 2,
   },
   input: {
     flex: 1,
     maxHeight: 100,
-    minHeight: 42,
-    borderWidth: 1,
-    borderRadius: radius.lg,
+    minHeight: 44,
+    borderWidth: 2,
+    borderRadius: radius.md,
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
     fontSize: 15,
   },
   sendBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    height: 44,
     borderRadius: radius.full,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },

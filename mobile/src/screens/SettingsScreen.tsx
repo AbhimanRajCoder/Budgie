@@ -15,11 +15,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { TactileButton } from '../components/TactileButton';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
-import { AppSettings, RootStackParamList } from '../types';
+import { AppSettings, MascotAccessory, RootStackParamList } from '../types';
 
 const CURRENCIES: AppSettings['currencySymbol'][] = ['₹', '$', '€', '£'];
+
+const ACCESSORIES: { id: MascotAccessory; label: string }[] = [
+  { id: 'none', label: 'Classic' },
+  { id: 'shades', label: 'Shades' },
+  { id: 'detective_cap', label: 'Detective' },
+  { id: 'crown', label: 'Crown' },
+  { id: 'wizard_hat', label: 'Wizard' },
+];
 
 export function SettingsScreen() {
   const {
@@ -32,6 +41,9 @@ export function SettingsScreen() {
     manualSyncNow,
     forceOfflineSim,
     setForceOfflineSim,
+    gamification,
+    levelInfo,
+    equipAccessory,
   } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [notifDenied, setNotifDenied] = useState(false);
@@ -70,20 +82,88 @@ export function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
 
-        {/* Profile */}
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <Text style={[styles.name, { color: colors.text }]}>{user?.name}</Text>
-          <Text style={[styles.email, { color: colors.textSecondary }]}>{user?.email}</Text>
+        {/* Player Profile */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+          ]}
+        >
+          <View style={styles.row}>
+            <View>
+              <Text style={[styles.name, { color: colors.text }]}>{user?.name}</Text>
+              <Text style={[styles.email, { color: colors.textSecondary }]}>{user?.email}</Text>
+            </View>
+            <View style={[styles.lvlPill, { backgroundColor: colors.goldSoft, borderColor: colors.gold }]}>
+              <Text style={[styles.lvlText, { color: colors.goldLip }]}>LV.{levelInfo.level}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Mascot Accessories */}
+        <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>BUDGIE ACCESSORIES</Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+          ]}
+        >
+          <View style={styles.currencyRow}>
+            {ACCESSORIES.map((acc) => {
+              const unlocked = gamification.unlockedAccessories.includes(acc.id);
+              const equipped = gamification.equippedAccessory === acc.id;
+              return (
+                <Pressable
+                  key={acc.id}
+                  disabled={!unlocked}
+                  onPress={() => equipAccessory(acc.id)}
+                  style={[
+                    styles.accChip,
+                    {
+                      backgroundColor: equipped ? colors.primarySoft : colors.surfaceRecessed,
+                      borderColor: equipped ? colors.primary : colors.border,
+                      opacity: unlocked ? 1 : 0.45,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={{
+                      color: equipped ? colors.primaryLip : colors.text,
+                      fontSize: 12,
+                      fontWeight: '800',
+                    }}
+                  >
+                    {unlocked ? acc.label : `🔒 ${acc.label}`}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         {/* Preferences */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>PREFERENCES</Text>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+          ]}
+        >
           <View style={styles.row}>
             <Text style={[styles.rowTitle, { color: colors.text }]}>Dark Theme</Text>
             <Switch
               value={settings.themeMode === 'dark'}
               onValueChange={(v) => updateSettings({ themeMode: v ? 'dark' : 'light' })}
+            />
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.row}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>Sound Effects</Text>
+            <Switch
+              value={settings.soundEnabled}
+              onValueChange={(v) => updateSettings({ soundEnabled: v })}
             />
           </View>
 
@@ -100,12 +180,12 @@ export function SettingsScreen() {
                   style={[
                     styles.currencyChip,
                     {
-                      backgroundColor: active ? colors.primary : colors.background,
-                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary : colors.surfaceRecessed,
+                      borderColor: active ? colors.primaryLip : colors.border,
                     },
                   ]}
                 >
-                  <Text style={{ color: active ? '#FFFFFF' : colors.text, fontWeight: '700' }}>
+                  <Text style={{ color: active ? '#FFFFFF' : colors.text, fontWeight: '800' }}>
                     {sym}
                   </Text>
                 </Pressable>
@@ -116,7 +196,12 @@ export function SettingsScreen() {
 
         {/* Budgets & Alerts */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>BUDGETS & ALERTS</Text>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+          ]}
+        >
           <Pressable
             onPress={() => navigation.navigate('BudgetEditor', {})}
             style={styles.row}
@@ -138,12 +223,12 @@ export function SettingsScreen() {
           </View>
 
           {notifDenied && (
-            <View style={[styles.deniedBox, { backgroundColor: colors.warningSoft }]}>
+            <View style={[styles.deniedBox, { backgroundColor: colors.goldSoft }]}>
               <Text style={[styles.deniedText, { color: colors.text }]}>
                 Notifications are blocked. Enable them in system settings to receive budget alerts.
               </Text>
               <Pressable onPress={() => Linking.openSettings()}>
-                <Text style={[styles.openSettings, { color: colors.primary }]}>Open Settings</Text>
+                <Text style={[styles.openSettings, { color: colors.secondary }]}>Open Settings</Text>
               </Pressable>
             </View>
           )}
@@ -151,7 +236,12 @@ export function SettingsScreen() {
 
         {/* Sync & Offline QA */}
         <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>SYNC & OFFLINE</Text>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+          ]}
+        >
           <View style={styles.row}>
             <View>
               <Text style={[styles.rowTitle, { color: colors.text }]}>Pending Sync</Text>
@@ -161,9 +251,9 @@ export function SettingsScreen() {
             </View>
             <Pressable
               onPress={manualSyncNow}
-              style={[styles.syncBtn, { backgroundColor: colors.primarySoft }]}
+              style={[styles.syncBtn, { backgroundColor: colors.secondarySoft, borderColor: colors.secondary }]}
             >
-              <Text style={{ color: colors.primary, fontWeight: '700', fontSize: 13 }}>Sync Now</Text>
+              <Text style={{ color: colors.secondaryLip, fontWeight: '800', fontSize: 12 }}>SYNC NOW</Text>
             </Pressable>
           </View>
 
@@ -181,16 +271,13 @@ export function SettingsScreen() {
         </View>
 
         {/* Sign Out */}
-        <Pressable
+        <TactileButton
+          label="Sign Out"
           onPress={logout}
-          style={({ pressed }) => [
-            styles.logoutBtn,
-            { backgroundColor: colors.dangerSoft, opacity: pressed ? 0.85 : 1 },
-          ]}
-        >
-          <Ionicons name="log-out-outline" size={18} color={colors.danger} />
-          <Text style={[styles.logoutText, { color: colors.danger }]}>Sign Out</Text>
-        </Pressable>
+          variant="danger"
+          icon={<Ionicons name="log-out-outline" size={18} color="#FFFFFF" />}
+          style={{ marginTop: spacing.md }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -200,11 +287,18 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   title: { fontSize: 26, fontWeight: '800', marginBottom: spacing.lg },
-  name: { fontSize: 17, fontWeight: '700' },
-  email: { fontSize: 13, marginTop: 2 },
+  name: { fontSize: 17, fontWeight: '800' },
+  email: { fontSize: 13, fontWeight: '600', marginTop: 2 },
+  lvlPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: radius.full,
+    borderWidth: 2,
+  },
+  lvlText: { fontSize: 12, fontWeight: '800' },
   sectionLabel: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
     letterSpacing: 0.8,
     marginTop: spacing.md,
     marginBottom: spacing.xs + 2,
@@ -212,38 +306,40 @@ const styles = StyleSheet.create({
   card: {
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     marginBottom: spacing.sm,
   },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 4 },
-  rowTitle: { fontSize: 15, fontWeight: '600' },
-  rowSub: { fontSize: 12, marginTop: 2 },
-  divider: { height: StyleSheet.hairlineWidth, marginVertical: spacing.md },
-  currencyRow: { flexDirection: 'row', gap: spacing.sm },
+  rowTitle: { fontSize: 15, fontWeight: '700' },
+  rowSub: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+  divider: { height: 2, marginVertical: spacing.md },
+  currencyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   currencyChip: {
-    width: 44,
-    height: 38,
+    width: 46,
+    height: 40,
     borderRadius: radius.sm,
-    borderWidth: 1,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  accChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.full,
+    borderWidth: 2,
   },
   deniedBox: {
     marginTop: spacing.md,
     padding: spacing.sm + 2,
     borderRadius: radius.sm,
   },
-  deniedText: { fontSize: 12 },
-  openSettings: { fontSize: 13, fontWeight: '700', marginTop: 6 },
-  syncBtn: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.sm },
-  logoutBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    paddingVertical: 14,
-    borderRadius: radius.md,
-    marginTop: spacing.lg,
+  deniedText: { fontSize: 12, fontWeight: '600' },
+  openSettings: { fontSize: 13, fontWeight: '800', marginTop: 6 },
+  syncBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.sm,
+    borderWidth: 2,
   },
-  logoutText: { fontSize: 15, fontWeight: '700' },
 });
