@@ -1,0 +1,302 @@
+import React, { useRef } from 'react';
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { OfflineBanner } from '../components/OfflineBanner';
+import { useApp } from '../context/AppContext';
+import { radius, spacing } from '../theme/colors';
+import { ChatMessage, RootStackParamList } from '../types';
+
+const SUGGESTIONS = [
+  'coffee 120 at Starbucks',
+  'uber 340 yesterday',
+  'How much did I spend on food this month?',
+  'Set food budget 6000',
+];
+
+export function AssistantScreen() {
+  const {
+    chatMessages,
+    chatDraft,
+    saveChatDraft,
+    sendChatMessage,
+    isAssistantTyping,
+    colors,
+  } = useApp();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const listRef = useRef<FlatList<ChatMessage>>(null);
+
+  const handleSend = () => {
+    if (!chatDraft.trim()) return;
+    sendChatMessage(chatDraft);
+  };
+
+  const renderMessage = ({ item }: { item: ChatMessage }) => {
+    const isUser = item.sender === 'user';
+    return (
+      <View style={[styles.msgRow, isUser ? styles.msgRowRight : styles.msgRowLeft]}>
+        <View
+          style={[
+            styles.bubble,
+            {
+              backgroundColor: isUser ? colors.userBubble : colors.assistantBubble,
+              borderColor: isUser ? colors.userBubble : colors.border,
+              borderWidth: isUser ? 0 : 1,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.bubbleText,
+              { color: isUser ? colors.userBubbleText : colors.assistantBubbleText },
+            ]}
+          >
+            {item.text}
+          </Text>
+
+          {item.card && (
+            <View
+              style={[
+                styles.confirmCard,
+                { backgroundColor: colors.background, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.cardTitle, { color: colors.text }]}>{item.card.title}</Text>
+              <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
+                {item.card.subtitle}
+              </Text>
+              {item.card.actionLabel && (
+                <Pressable
+                  onPress={() => {
+                    if (item.card?.expenseId) {
+                      navigation.navigate('ExpenseDetail', { expenseId: item.card.expenseId });
+                    } else if (item.card?.category) {
+                      navigation.navigate('CategoryDetail', { categoryId: item.card.category });
+                    }
+                  }}
+                  style={styles.cardAction}
+                >
+                  <Text style={[styles.cardActionText, { color: colors.primary }]}>
+                    {item.card.actionLabel} →
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+        </View>
+
+        {isUser && (
+          <View style={styles.statusRow}>
+            {item.status === 'failed' ? (
+              <Pressable onPress={() => sendChatMessage(item.text, item.id)} style={styles.retryRow}>
+                <Ionicons name="alert-circle" size={13} color={colors.danger} />
+                <Text style={[styles.statusText, { color: colors.danger }]}>
+                  Failed · Tap to retry
+                </Text>
+              </Pressable>
+            ) : (
+              <Text style={[styles.statusText, { color: colors.textMuted }]}>
+                {item.status === 'sending'
+                  ? 'Sending…'
+                  : item.status === 'sent'
+                  ? 'Sent'
+                  : 'Delivered'}
+              </Text>
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+      <OfflineBanner />
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <View style={[styles.botAvatar, { backgroundColor: colors.primarySoft }]}>
+          <Ionicons name="sparkles" size={18} color={colors.primary} />
+        </View>
+        <View>
+          <Text style={[styles.title, { color: colors.text }]}>Ask Budgie</Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+            Quick add, questions & budget commands
+          </Text>
+        </View>
+      </View>
+
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
+      >
+        <FlatList
+          ref={listRef}
+          data={chatMessages}
+          keyExtractor={(item) => item.id}
+          renderItem={renderMessage}
+          contentContainerStyle={styles.listContent}
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          ListFooterComponent={
+            isAssistantTyping ? (
+              <View style={[styles.msgRow, styles.msgRowLeft]}>
+                <View
+                  style={[
+                    styles.bubble,
+                    { backgroundColor: colors.assistantBubble, borderColor: colors.border, borderWidth: 1 },
+                  ]}
+                >
+                  <Text style={[styles.typingText, { color: colors.textSecondary }]}>
+                    Budgie is thinking…
+                  </Text>
+                </View>
+              </View>
+            ) : undefined
+          }
+        />
+
+        {/* Suggestion Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.suggestionsRow}
+          style={styles.suggestionsScroll}
+        >
+          {SUGGESTIONS.map((s) => (
+            <Pressable
+              key={s}
+              onPress={() => sendChatMessage(s)}
+              style={[
+                styles.suggestionChip,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <Text style={[styles.suggestionText, { color: colors.primary }]}>{s}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {/* Input Bar */}
+        <View style={[styles.inputBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+          <TextInput
+            value={chatDraft}
+            onChangeText={saveChatDraft}
+            placeholder='Try "coffee 120 at Starbucks"...'
+            placeholderTextColor={colors.textMuted}
+            multiline
+            style={[
+              styles.input,
+              { color: colors.text, backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          />
+          <Pressable
+            onPress={handleSend}
+            disabled={!chatDraft.trim()}
+            style={({ pressed }) => [
+              styles.sendBtn,
+              {
+                backgroundColor: chatDraft.trim() ? colors.primary : colors.border,
+                opacity: pressed ? 0.85 : 1,
+              },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Send message"
+          >
+            <Ionicons name="send" size={18} color="#FFFFFF" />
+          </Pressable>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1 },
+  flex: { flex: 1 },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  botAvatar: {
+    width: 38,
+    height: 38,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  title: { fontSize: 18, fontWeight: '800' },
+  subtitle: { fontSize: 12 },
+  listContent: { padding: spacing.lg, gap: spacing.md },
+  msgRow: { marginBottom: spacing.xs },
+  msgRowRight: { alignItems: 'flex-end' },
+  msgRowLeft: { alignItems: 'flex-start' },
+  bubble: {
+    maxWidth: '80%',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    borderRadius: radius.lg,
+  },
+  bubbleText: { fontSize: 15, lineHeight: 20 },
+  typingText: { fontSize: 14, fontStyle: 'italic' },
+  confirmCard: {
+    marginTop: spacing.sm,
+    padding: spacing.sm + 2,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+  },
+  cardTitle: { fontSize: 14, fontWeight: '700' },
+  cardSub: { fontSize: 12, marginTop: 2 },
+  cardAction: { marginTop: spacing.xs + 2 },
+  cardActionText: { fontSize: 13, fontWeight: '700' },
+  statusRow: { marginTop: 4, paddingHorizontal: 4 },
+  retryRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  statusText: { fontSize: 11, fontWeight: '600' },
+  suggestionsScroll: { maxHeight: 42 },
+  suggestionsRow: { paddingHorizontal: spacing.md, gap: spacing.xs, alignItems: 'center' },
+  suggestionChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  suggestionText: { fontSize: 12, fontWeight: '600' },
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  input: {
+    flex: 1,
+    maxHeight: 100,
+    minHeight: 42,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  sendBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: radius.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
