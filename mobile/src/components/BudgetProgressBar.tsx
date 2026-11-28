@@ -24,15 +24,22 @@ export function BudgetProgressBar({ budget, spent, onPress }: Props) {
     health === 'over_budget'
       ? colors.danger
       : health === 'close_to_limit'
-      ? colors.warning
-      : colors.success;
+      ? colors.gold
+      : colors.primary;
+
+  const badgeBg =
+    health === 'over_budget'
+      ? colors.dangerSoft
+      : health === 'close_to_limit'
+      ? colors.goldSoft
+      : colors.primarySoft;
 
   const healthLabel =
     health === 'over_budget'
-      ? 'Over budget'
+      ? 'OVER'
       : health === 'close_to_limit'
-      ? 'Close to limit'
-      : 'On track';
+      ? 'CLOSE'
+      : 'ON TRACK';
 
   return (
     <Pressable
@@ -42,7 +49,9 @@ export function BudgetProgressBar({ budget, spent, onPress }: Props) {
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
-          opacity: pressed && onPress ? 0.85 : 1,
+          borderBottomColor: colors.borderStrong,
+          borderBottomWidth: pressed && onPress ? 2 : 4,
+          transform: [{ translateY: pressed && onPress ? 2 : 0 }],
         },
       ]}
       accessibilityRole={onPress ? 'button' : 'none'}
@@ -53,25 +62,37 @@ export function BudgetProgressBar({ budget, spent, onPress }: Props) {
     >
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <View style={[styles.iconWrap, { backgroundColor: `${meta.color}20` }]}>
-            <Ionicons name={meta.icon as any} size={18} color={meta.color} />
+          <View
+            style={[
+              styles.iconWrap,
+              { backgroundColor: meta.color, borderBottomColor: meta.lipColor },
+            ]}
+          >
+            <Ionicons name={meta.icon as any} size={17} color="#FFFFFF" />
           </View>
           <Text style={[styles.label, { color: colors.text }]}>{meta.label}</Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: `${barColor}20` }]}>
-          <Text style={[styles.badgeText, { color: barColor }]}>{healthLabel}</Text>
+        <View style={[styles.badge, { backgroundColor: badgeBg }]}>
+          <Text style={[styles.badgeText, { color: health === 'close_to_limit' ? colors.goldLip : barColor }]}>
+            {healthLabel}
+          </Text>
         </View>
       </View>
 
+      {/* Glossy Duolingo-style Progress Bar */}
       <View style={[styles.track, { backgroundColor: colors.border }]}>
-        <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: barColor }]} />
+        <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: barColor }]}>
+          {ratio > 0.04 && <View style={styles.gloss} />}
+        </View>
       </View>
 
       <View style={styles.footerRow}>
         <Text style={[styles.amountText, { color: colors.textSecondary }]}>
           {formatCurrency(spent, settings.currencySymbol)} / {formatCurrency(budget.limit, settings.currencySymbol)}
         </Text>
-        <Text style={[styles.pctText, { color: barColor }]}>{pct}%</Text>
+        <Text style={[styles.pctText, { color: health === 'close_to_limit' ? colors.goldLip : barColor }]}>
+          {pct}%
+        </Text>
       </View>
     </Pressable>
   );
@@ -81,7 +102,8 @@ const styles = StyleSheet.create({
   container: {
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
+    borderBottomWidth: 4,
     marginBottom: spacing.sm,
   },
   headerRow: {
@@ -96,33 +118,43 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   iconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.sm,
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   badge: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 3,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
     borderRadius: radius.full,
   },
   badgeText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   track: {
-    height: 8,
+    height: 16,
     borderRadius: radius.full,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
     borderRadius: radius.full,
+    overflow: 'hidden',
+  },
+  gloss: {
+    height: 4,
+    marginHorizontal: 5,
+    marginTop: 3,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(255,255,255,0.35)',
   },
   footerRow: {
     flexDirection: 'row',
@@ -131,12 +163,12 @@ const styles = StyleSheet.create({
   },
   amountText: {
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   pctText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
 });

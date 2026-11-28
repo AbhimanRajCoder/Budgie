@@ -24,14 +24,21 @@ export function ExpenseRow({ expense, onPress }: Props) {
         {
           backgroundColor: colors.surface,
           borderColor: colors.border,
-          opacity: pressed ? 0.8 : 1,
+          borderBottomColor: colors.borderStrong,
+          borderBottomWidth: pressed ? 2 : 3,
+          transform: [{ translateY: pressed ? 1 : 0 }],
         },
       ]}
       accessibilityRole="button"
       accessibilityLabel={`${expense.merchant}, ${formatCurrency(expense.amount, settings.currencySymbol)}, ${meta.label}`}
     >
-      <View style={[styles.iconBox, { backgroundColor: `${meta.color}20` }]}>
-        <Ionicons name={meta.icon as any} size={20} color={meta.color} />
+      <View
+        style={[
+          styles.iconBox,
+          { backgroundColor: meta.color, borderBottomColor: meta.lipColor },
+        ]}
+      >
+        <Ionicons name={meta.icon as any} size={20} color="#FFFFFF" />
       </View>
 
       <View style={styles.mid}>
@@ -40,11 +47,11 @@ export function ExpenseRow({ expense, onPress }: Props) {
             {expense.merchant}
           </Text>
           {expense.receiptUri && (
-            <Ionicons name="image-outline" size={14} color={colors.textMuted} />
+            <Ionicons name="image" size={14} color={colors.secondary} />
           )}
           {expense.isAnomaly && (
-            <View style={[styles.tag, { backgroundColor: colors.warningSoft }]}>
-              <Text style={[styles.tagText, { color: colors.warning }]}>Unusual</Text>
+            <View style={[styles.tag, { backgroundColor: colors.goldSoft }]}>
+              <Text style={[styles.tagText, { color: colors.goldLip }]}>UNUSUAL</Text>
             </View>
           )}
         </View>
@@ -66,16 +73,16 @@ export function ExpenseRow({ expense, onPress }: Props) {
                   expense.syncStatus === 'failed'
                     ? colors.danger
                     : expense.syncStatus === 'syncing'
-                    ? colors.primary
-                    : colors.warning,
+                    ? colors.secondary
+                    : colors.orange,
               },
             ]}
           >
             {expense.syncStatus === 'pending'
-              ? 'Pending'
+              ? 'PENDING'
               : expense.syncStatus === 'syncing'
-              ? 'Syncing…'
-              : 'Failed'}
+              ? 'SYNCING…'
+              : 'FAILED'}
           </Text>
         )}
       </View>
@@ -87,17 +94,19 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 64,
+    minHeight: 68,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 1,
+    borderWidth: 2,
+    borderBottomWidth: 3,
     marginBottom: spacing.sm,
     gap: spacing.md,
   },
   iconBox: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: radius.sm,
+    borderBottomWidth: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -111,20 +120,22 @@ const styles = StyleSheet.create({
   },
   merchant: {
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '700',
     flexShrink: 1,
   },
   tag: {
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: radius.full,
   },
   tagText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   sub: {
     fontSize: 12,
+    fontWeight: '600',
     marginTop: 2,
   },
   right: {
@@ -132,12 +143,13 @@ const styles = StyleSheet.create({
   },
   amount: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   syncLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 10,
+    fontWeight: '800',
     marginTop: 2,
+    letterSpacing: 0.4,
   },
 });

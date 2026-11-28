@@ -5,9 +5,12 @@ import * as Haptics from 'expo-haptics';
 import { AppState, AppStateStatus } from 'react-native';
 import {
   CATEGORY_MAP,
+  INITIAL_ACHIEVEMENTS,
   INITIAL_BUDGETS,
   INITIAL_CHAT_MESSAGES,
   INITIAL_EXPENSES,
+  INITIAL_QUESTS,
+  LEVELS,
   MOCK_USER,
 } from '../data/mockData';
 import { darkColors, lightColors, ThemeColors } from '../theme/colors';
@@ -19,7 +22,10 @@ import {
   Expense,
   ExpenseDraft,
   ExpenseFilters,
+  GamificationState,
   InAppAlert,
+  MascotAccessory,
+  MascotMood,
   PendingSyncOperation,
   User,
 } from '../types';
@@ -37,6 +43,7 @@ const STORAGE_KEYS = {
   CHAT_MESSAGES: '@budgie/chat_messages',
   PENDING_QUEUE: '@budgie/pending_queue',
   SENT_ALERTS: '@budgie/sent_alerts',
+  GAMIFICATION: '@budgie/gamification',
 };
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -44,6 +51,16 @@ const DEFAULT_SETTINGS: AppSettings = {
   themeMode: 'light',
   alertsEnabled: true,
   biometricLockEnabled: false,
+  soundEnabled: true,
+};
+
+const DEFAULT_GAMIFICATION: GamificationState = {
+  xp: 120,
+  streakDays: 5,
+  equippedAccessory: 'shades',
+  unlockedAccessories: ['none', 'shades'],
+  quests: INITIAL_QUESTS,
+  achievements: INITIAL_ACHIEVEMENTS,
 };
 
 const DEFAULT_FILTERS: ExpenseFilters = {
@@ -103,6 +120,13 @@ interface AppContextValue {
   dismissInAppAlert: () => void;
   currentViewedCategory: CategoryId | null;
   setCurrentViewedCategory: (cat: CategoryId | null) => void;
+
+  // Gamification & Mascot
+  gamification: GamificationState;
+  levelInfo: { level: number; title: string; nextXp: number; progressRatio: number };
+  mascotMood: MascotMood;
+  xpToast: { amount: number; label: string } | null;
+  equipAccessory: (accessory: MascotAccessory) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
@@ -133,6 +157,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentViewedCategory, setCurrentViewedCategory] = useState<CategoryId | null>(null);
   const sentAlertsThisMonth = useRef<Set<string>>(new Set());
 
+  const [gamification, setGamification] = useState<GamificationState>(DEFAULT_GAMIFICATION);
+  const [xpToast, setXpToast] = useState<{ amount: number; label: string } | null>(null);
+
   const colors = useMemo(
     () => (settings.themeMode === 'dark' ? darkColors : lightColors),
     [settings.themeMode],
@@ -157,6 +184,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (map[STORAGE_KEYS.PENDING_QUEUE]) setPendingQueue(JSON.parse(map[STORAGE_KEYS.PENDING_QUEUE]!));
         if (map[STORAGE_KEYS.SENT_ALERTS]) {
           sentAlertsThisMonth.current = new Set(JSON.parse(map[STORAGE_KEYS.SENT_ALERTS]!));
+        }
+        if (map[STORAGE_KEYS.GAMIFICATION]) {
+          setGamification({ ...DEFAULT_GAMIFICATION, ...JSON.parse(map[STORAGE_KEYS.GAMIFICATION]!) });
         }
       } catch {
         // Fallback safely to defaults
@@ -238,6 +268,76 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub.remove();
   }, [isOffline, pendingQueue.length, manualSyncNow]);
+
+  const awardXp = useCallback((amount: number, label: string, questId?: string) => {
+    setXpToast({ amount, label });
+    setTimeout(() => setXpToast(null), 2400);
+
+    setGamification((prev) => {
+      let bonusXp = 0;
+      const updatedQuests = prev.quests.map((q) => {
+        if (q.id === questId && !q.completed) {
+          const nextProg = Math.min(q.progress + 1, q.target);
+          const nowDone = nextProg >= q.target;
+          if (nowDone) bonusXp += q.xpReward;
+          return { ...q, progress: nextProg, completed: nowDone };
+        }
+        return q;
+      });
+
+      const nextXp = prev.xp + amount + bonusXp;
+      const unlocked = [...prev.unlockedAccessories];
+      for (const lvl of LEVELS) {
+        if (nextXp >= lvl.minXp && !unlocked.includes(lvl.accessory)) {
+          unlocked.push(lvl.accessory);
+        }
+      }
+
+      const next: GamificationState = {
+        ...prev,
+        xp: nextXp,
+        quests: updatedQuests,
+        unlockedAccessories: unlocked,
+      };
+      AsyncStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  const equipAccessory = (accessory: MascotAccessory) => {
+    setGamification((prev) => {
+      const next = { ...prev, equippedAccessory: accessory };
+      AsyncStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const levelInfo = useMemo(() => {
+    let current = LEVELS[0];
+    let next = LEVELS[LEVELS.length - 1];
+    for (let i = 0; i < LEVELS.length; i++) {
+      if (gamification.xp >= LEVELS[i].minXp) {
+        current = LEVELS[i];
+        next = LEVELS[i + 1] || LEVELS[i];
+      }
+    }
+    const span = Math.max(next.minXp - current.minXp, 1);
+    const progressRatio = current.level === next.level ? 1 : Math.min((gamification.xp - current.minXp) / span, 1);
+    return {
+      level: current.level,
+      title: current.title,
+      nextXp: next.minXp,
+      progressRatio,
+    };
+  }, [gamification.xp]);
+
+  const mascotMood: MascotMood = useMemo(() => {
+    if (expenses.length === 0) return 'sleeping';
+    const anyOver = budgets.some((b) => getBudgetHealth(getCategorySpend(expenses, b.category), b) === 'over_budget');
+    if (anyOver) return 'shocked';
+    if (gamification.quests.every((q) => q.completed)) return 'celebrating';
+    return 'happy';
+  }, [expenses, budgets, gamification.quests]);
 
   const checkBudgetAlert = useCallback(
     (updatedExpenses: Expense[], category: CategoryId) => {
@@ -367,6 +467,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    if (!existingId) {
+      const xpGain = data.receiptUri ? 15 : 10;
+      awardXp(xpGain, data.receiptUri ? 'Expense + Receipt' : 'Expense logged', 'quest-log');
+    }
     checkBudgetAlert(updatedList.length ? updatedList : [nextExpense, ...expenses], nextExpense.category);
     return nextExpense;
   };
@@ -552,6 +656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setIsAssistantTyping(false);
     setChatMessages((prev) => [...prev, reply]);
+    awardXp(15, 'Asked Budgie', 'quest-chat');
   };
 
   return (
@@ -594,6 +699,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         dismissInAppAlert: () => setActiveInAppAlert(null),
         currentViewedCategory,
         setCurrentViewedCategory,
+        gamification,
+        levelInfo,
+        mascotMood,
+        xpToast,
+        equipAccessory,
       }}
     >
       {children}
