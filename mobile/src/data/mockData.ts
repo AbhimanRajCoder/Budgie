@@ -1,15 +1,15 @@
-import { Budget, CategoryId, CategoryMeta, ChatMessage, Expense, User } from '../types';
+import { Achievement, Budget, CategoryId, CategoryMeta, ChatMessage, DailyQuest, Expense, User } from '../types';
 
 export const CATEGORIES: CategoryMeta[] = [
-  { id: 'food', label: 'Food & Drink', icon: 'restaurant-outline', color: '#F97316' },
-  { id: 'transport', label: 'Transport', icon: 'car-outline', color: '#3B82F6' },
-  { id: 'shopping', label: 'Shopping', icon: 'bag-handle-outline', color: '#EC4899' },
-  { id: 'bills', label: 'Bills', icon: 'receipt-outline', color: '#8B5CF6' },
-  { id: 'entertainment', label: 'Entertainment', icon: 'film-outline', color: '#14B8A6' },
-  { id: 'health', label: 'Health', icon: 'medkit-outline', color: '#EF4444' },
-  { id: 'education', label: 'Education', icon: 'school-outline', color: '#6366F1' },
-  { id: 'travel', label: 'Travel', icon: 'airplane-outline', color: '#0EA5E9' },
-  { id: 'other', label: 'Other', icon: 'ellipsis-horizontal-circle-outline', color: '#6B7280' },
+  { id: 'food', label: 'Food & Drink', icon: 'restaurant', color: '#FF9600', lipColor: '#E07D00' },
+  { id: 'transport', label: 'Transport', icon: 'car', color: '#1CB0F6', lipColor: '#1899D6' },
+  { id: 'shopping', label: 'Shopping', icon: 'bag-handle', color: '#CE82FF', lipColor: '#A855F7' },
+  { id: 'bills', label: 'Bills', icon: 'receipt', color: '#8B5CF6', lipColor: '#7C3AED' },
+  { id: 'entertainment', label: 'Entertainment', icon: 'game-controller', color: '#2B70C9', lipColor: '#1E56A0' },
+  { id: 'health', label: 'Health', icon: 'heart', color: '#FF4B4B', lipColor: '#EA2B2B' },
+  { id: 'education', label: 'Education', icon: 'school', color: '#58CC02', lipColor: '#46A302' },
+  { id: 'travel', label: 'Travel', icon: 'airplane', color: '#00CD9C', lipColor: '#00A87E' },
+  { id: 'other', label: 'Other', icon: 'sparkles', color: '#777777', lipColor: '#595959' },
 ];
 
 export const CATEGORY_MAP: Record<CategoryId, CategoryMeta> = CATEGORIES.reduce(
@@ -243,3 +243,83 @@ export const INITIAL_CHAT_MESSAGES: ChatMessage[] = [
 ];
 
 export const LAST_MONTH_TOTAL = 19840;
+
+export const LEVELS = [
+  { level: 1, title: 'Penny Hatchling', minXp: 0, accessory: 'none' as const },
+  { level: 2, title: 'Budget Finch', minXp: 100, accessory: 'shades' as const },
+  { level: 3, title: 'Savvy Sparrow', minXp: 250, accessory: 'detective_cap' as const },
+  { level: 4, title: 'Coin Falcon', minXp: 500, accessory: 'crown' as const },
+  { level: 5, title: 'Treasury Owl', minXp: 1000, accessory: 'wizard_hat' as const },
+];
+
+export const INITIAL_QUESTS: DailyQuest[] = [
+  {
+    id: 'quest-log',
+    title: 'Log 3 expenses today',
+    target: 3,
+    progress: 1,
+    xpReward: 20,
+    completed: false,
+    actionRoute: 'AddExpenseModal',
+  },
+  {
+    id: 'quest-budget',
+    title: 'Keep budgets on track',
+    target: 1,
+    progress: 1,
+    xpReward: 30,
+    completed: true,
+  },
+  {
+    id: 'quest-chat',
+    title: 'Ask Budgie a question',
+    target: 1,
+    progress: 0,
+    xpReward: 15,
+    completed: false,
+    actionRoute: 'Assistant',
+  },
+];
+
+export const INITIAL_ACHIEVEMENTS: Achievement[] = [
+  {
+    id: 'ach-first',
+    title: 'First Feather',
+    description: 'Log your first expense',
+    icon: 'ribbon',
+    color: '#58CC02',
+    unlocked: true,
+  },
+  {
+    id: 'ach-streak',
+    title: '7-Day Flame',
+    description: 'Log expenses 7 days in a row',
+    icon: 'flame',
+    color: '#FF9600',
+    unlocked: false,
+  },
+  {
+    id: 'ach-receipt',
+    title: 'Receipt Ninja',
+    description: 'Attach a receipt photo',
+    icon: 'camera',
+    color: '#1CB0F6',
+    unlocked: true,
+  },
+  {
+    id: 'ach-boss',
+    title: 'Budget Boss',
+    description: 'Keep 7+ categories on track',
+    icon: 'shield-checkmark',
+    color: '#FFC800',
+    unlocked: true,
+  },
+  {
+    id: 'ach-chat',
+    title: 'Chat Wiz',
+    description: 'Log an expense via Ask Budgie',
+    icon: 'sparkles',
+    color: '#CE82FF',
+    unlocked: false,
+  },
+];

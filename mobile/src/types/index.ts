@@ -16,6 +16,39 @@ export interface CategoryMeta {
   label: string;
   icon: string; // Ionicons name
   color: string;
+  lipColor: string;
+}
+
+export type MascotMood = 'happy' | 'celebrating' | 'detective' | 'shocked' | 'sleeping';
+
+export type MascotAccessory = 'none' | 'shades' | 'detective_cap' | 'crown' | 'wizard_hat';
+
+export interface DailyQuest {
+  id: string;
+  title: string;
+  target: number;
+  progress: number;
+  xpReward: number;
+  completed: boolean;
+  actionRoute?: 'AddExpenseModal' | 'Insights' | 'Assistant';
+}
+
+export interface Achievement {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  color: string;
+  unlocked: boolean;
+}
+
+export interface GamificationState {
+  xp: number;
+  streakDays: number;
+  equippedAccessory: MascotAccessory;
+  unlockedAccessories: MascotAccessory[];
+  quests: DailyQuest[];
+  achievements: Achievement[];
 }
 
 export type SyncStatus = 'synced' | 'pending' | 'syncing' | 'failed';
@@ -97,6 +130,7 @@ export interface AppSettings {
   themeMode: 'light' | 'dark';
   alertsEnabled: boolean;
   biometricLockEnabled: boolean;
+  soundEnabled: boolean;
 }
 
 export interface PendingSyncOperation {

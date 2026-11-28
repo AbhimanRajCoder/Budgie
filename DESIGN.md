@@ -1,175 +1,196 @@
-# Budgie — Design System & Visual Specification
+# Budgie — Money, But Make It Fun (Design System 2.0)
 
-> **A calm financial desk with tactile, friendly clarity.**  
-> Crisp white cards float on a cool chalk canvas (`#F6F7FB`) in light mode—and invert to deep midnight (`#0B1120`) in dark mode—anchored by bold tabular currency figures, tactile pressable actions, and disciplined semantic color for budget health.
-
----
-
-## 1. Inspiration Synthesis
-
-This design system unifies the strongest patterns from `/INSPIRATION`:
-
-- **Calm Two-Level Surface Hierarchy** *(Quizlet, Deta Surf)*: A cool, distraction-free page canvas (`#F6F7FB`) paired with crisp white cards (`#FFFFFF`) and recessed secondary panels (`#F3F4F6`), keeping financial data readable without visual clutter.
-- **Tactile, Pressable Controls** *(Duolingo, Bento)*: Primary actions use a crisp, tactile bottom-border / press-state feel and pill-shaped filter chips (`999px`) rather than heavy, muddy drop shadows.
-- **Editorial Numeric Scale** *(Promova, SuperHi Plus)*: Oversized, tight-tracked currency figures (`32px–36px` bold with `tabular-nums`) carry the visual hierarchy on the Dashboard and Detail screens, while body copy stays clean and understated.
-- **Disciplined Single Accent + Semantic Status** *(Quizlet, SuperHi Plus)*: Cobalt Blue (`#2563EB`) is the single interactive brand accent; green, amber, and red are reserved strictly for budget health, anomalies, and sync/delivery states.
+> **A complete, playable personal finance game inspired by Duolingo.**  
+> Opening Budgie should feel like opening Duolingo—except instead of learning languages, you're leveling up your financial intelligence through positive reinforcement, daily quests, XP, streaks, and a reactive Budgie mascot.
 
 ---
 
-## 2. Tokens — Colors
+## 1. Visual Direction & Design Principles
 
-### 2.1 Light & Dark Theme Tokens
+Budgie evolves the classic 3D-border Duolingo aesthetic into a **60 / 25 / 10 / 5** color discipline—keeping financial data effortless to scan while making every tap feel like progress:
+
+- **60% Clean Surfaces:** Pure Paper White (`#FFFFFF`) and Snow (`#F7F7F7`) in light mode; Deep Slate (`#131F24`) and Night Card (`#202F36`) in dark mode.
+- **25% Vibrant Green & Blue:** Feather Green (`#58CC02`) for wins, primary CTAs, and XP; Macaw Blue (`#1CB0F6`) for Ask Budgie chat, quests, and insights.
+- **10% Yellow & Orange Rewards:** Bee Gold (`#FFC800`) and Tangerine (`#FF9600`) for streaks, XP coins, achievements, and 80% budget warnings.
+- **5% Red for Critical Alerts:** Cardinal Red (`#FF4B4B`) reserved strictly for over-budget (100%+), failed sync/messages, and destructive actions.
+- **Zero Blurred Drop Shadows:** Depth comes 100% from **`2px` solid ink borders and `3px–5px` darker bottom lips** (`borderBottomWidth: 4`). No glassmorphism, no heavy gradients, no generic banking-dashboard clutter.
+
+---
+
+## 2. New Color Palette
+
+### 2.1 Core Theme Tokens
 
 | Token | Light Mode | Dark Mode | Role |
 |---|---|---|---|
-| `background` | `#F6F7FB` | `#0B1120` | Root screen canvas behind all cards |
-| `surface` | `#FFFFFF` | `#111827` | Primary card surfaces, tab bar, modals, inputs |
-| `surfaceElevated` | `#FFFFFF` | `#1F2937` | Recessed panels, confirmation cards inside chat, nested containers |
-| `text` | `#111827` | `#F9FAFB` | Headlines, amounts, merchant names, primary labels |
-| `textSecondary` | `#4B5563` | `#D1D5DB` | Subtitles, category labels, dates, helper copy |
-| `textMuted` | `#9CA3AF` | `#6B7280` | Placeholders, disabled states, delivery timestamps |
-| `border` | `#E5E7EB` | `#1F2937` | 1px structural card borders, hairlines, input outlines |
-| `primary` | `#2563EB` | `#3B82F6` | Primary CTAs, active tab icon, hero card fill, links |
-| `primarySoft` | `#DBEAFE` | `#1E3A8A` | Active filter chips, draft resume banner, bot avatar wash |
-| `success` | `#16A34A` | `#22C55E` | On-track budgets, synced confirmation |
-| `successSoft` | `#DCFCE7` | `#14532D` | "Back online — synced" banner, on-track badge fill |
-| `warning` | `#D97706` | `#F59E0B` | Close-to-limit budgets (80%+), anomaly flags, pending sync |
-| `warningSoft` | `#FEF3C7` | `#78350F` | Offline banner, unusual spending cards, permission notice |
-| `danger` | `#DC2626` | `#EF4444` | Over-budget (100%+), failed sync/chat, delete actions |
-| `dangerSoft` | `#FEE2E2` | `#7F1D1D` | Error alerts, sign-out button, over-budget badge fill |
-| `skeleton` | `#E5E7EB` | `#1F2937` | Loading skeleton placeholders |
+| `background` | `#FFFFFF` | `#131F24` | Root screen canvas (60% clean surface) |
+| `surface` | `#FFFFFF` | `#202F36` | Tactile cards, modals, tab bar |
+| `surfaceRecessed` | `#F7F7F7` | `#1A282E` | Search bars, quest sub-rows, chat confirmation cards |
+| `text` | `#3C3C3C` | `#FFFFFF` | Primary headings, merchant names, currency figures |
+| `textSecondary` | `#777777` | `#AFAFAF` | Dates, subtitles, quest descriptions |
+| `textMuted` | `#AFAFAF` | `#6F8590` | Placeholders, disabled labels, delivery timestamps |
+| `border` | `#E5E5E5` | `#37464F` | `2px` structural card borders |
+| `borderStrong` | `#CECECE` | `#2B3940` | `3px–4px` bottom-lip border on neutral cards & ghost buttons |
 
-### 2.2 Chat Bubble Tokens
+### 2.2 Brand, Reward & Semantic Tokens
 
-| Token | Light Mode | Dark Mode | Role |
+| Token | Fill Hex | 3D Lip Hex | Soft Wash Hex | Role |
+|---|---|---|---|---|
+| `primary` *(Feather Green)* | `#58CC02` | `#46A302` | `#D7FFB8` (`#1E3A14` dark) | Primary 3D CTAs, XP gains, on-track budgets, completed quests |
+| `primaryOutline` *(Lingot Lime)* | `#A5ED6E` | `#78D636` | — | `2px` glowing border for secondary links & active filter pills |
+| `secondary` *(Macaw Blue)* | `#1CB0F6` | `#1899D6` | `#DDF4FF` (`#143447` dark) | User chat bubbles, Ask Budgie, Spending Detective, info banners |
+| `gold` *(Bee Gold)* | `#FFC800` | `#E5B400` | `#FFF4CC` (`#3D310A` dark) | XP coins, level badges, achievement trophies, 80% budget warnings |
+| `orange` *(Tangerine)* | `#FF9600` | `#E07D00` | `#FFEAD1` (`#3D260A` dark) | Daily streak flame, Category Boss challenges, unusual spending |
+| `purple` *(Mystic Plum)* | `#CE82FF` | `#A855F7` | `#F3E8FF` (`#2E1A47` dark) | Rare badges, seasonal events, mascot accessories |
+| `danger` *(Cardinal Red)* | `#FF4B4B` | `#EA2B2B` | `#FFDFE0` (`#3D1A1C` dark) | Over-budget (100%+), failed sync/chat, delete actions |
+
+### 2.3 Category Sticker Palette
+
+| Category | Fill Hex | Lip Hex | Icon (`Ionicons`) |
 |---|---|---|---|
-| `userBubble` | `#2563EB` | `#3B82F6` | Right-aligned user message bubble |
-| `userBubbleText` | `#FFFFFF` | `#FFFFFF` | Text inside user bubble |
-| `assistantBubble` | `#FFFFFF` | `#1F2937` | Left-aligned Budgie reply bubble (with `1px` `border`) |
-| `assistantBubbleText` | `#111827` | `#F9FAFB` | Text inside assistant bubble |
-
-### 2.3 Category Color Palette
-
-Each category uses its color at `100%` for the icon stroke and `12%–15%` opacity (`${color}20`) for its `30px–40px` rounded icon container:
-
-| Category | Hex | Icon (`Ionicons`) |
-|---|---|---|
-| Food & Drink | `#F97316` | `restaurant-outline` |
-| Transport | `#3B82F6` | `car-outline` |
-| Shopping | `#EC4899` | `bag-handle-outline` |
-| Bills | `#8B5CF6` | `receipt-outline` |
-| Entertainment | `#14B8A6` | `film-outline` |
-| Health | `#EF4444` | `medkit-outline` |
-| Education | `#6366F1` | `school-outline` |
-| Travel | `#0EA5E9` | `airplane-outline` |
-| Other | `#6B7280` | `ellipsis-horizontal-circle-outline` |
+| Food & Drink | `#FF9600` | `#E07D00` | `restaurant` |
+| Transport | `#1CB0F6` | `#1899D6` | `car` |
+| Shopping | `#CE82FF` | `#A855F7` | `bag-handle` |
+| Bills | `#8B5CF6` | `#7C3AED` | `receipt` |
+| Entertainment | `#2B70C9` | `#1E56A0` | `game-controller` |
+| Health | `#FF4B4B` | `#EA2B2B` | `heart` |
+| Education | `#58CC02` | `#46A302` | `school` |
+| Travel | `#00CD9C` | `#00A87E` | `airplane` |
+| Other | `#777777` | `#595959` | `sparkles` |
 
 ---
 
-## 3. Tokens — Typography
+## 3. Typography & Playable Framing
 
-Use the platform's native geometric/humanist sans (`SF Pro` on iOS, `Roboto` on Android; `Inter` or `Plus Jakarta Sans` if custom-loaded). All currency values should use `fontVariant: ['tabular-nums']` so numbers align cleanly in lists and progress bars.
+- **Typeface:** Rounded geometric sans (`Nunito` / `SF Pro Rounded` on iOS, rounded system sans on Android). All currency and XP numbers use `fontVariant: ['tabular-nums']`.
+- **Scale:** `heroDisplay` (`36px`, `800`), `screenTitle` (`26px`, `800`), `heading` (`20px`, `800`), `buttonLabel` (`15px`, `800`, uppercase, `+0.6px` tracking), `bodyBold` (`15px`, `700`), `body` (`15px`, `500`), `caption` (`13px`, `600`), `badge` (`11px`, `800`, uppercase).
 
-| Role | Size | Weight | Line Height | Tracking | Usage |
-|---|---|---|---|---|---|
-| `display` | `32–34px` | `800` | `1.1` | `-0.5px` | Monthly total hero figure, Expense Detail amount |
-| `screenTitle` | `26px` | `800` | `1.2` | `-0.3px` | Top-level tab titles (`Dashboard`, `Expenses`, `Insights`, `Settings`) |
-| `heading` | `20px` | `700` | `1.25` | `-0.2px` | Auth card headings, modal titles |
-| `sectionTitle` | `16–17px` | `700` | `1.3` | `0` | Section headers (`Monthly Budgets`, `Unusual Spending`) |
-| `bodyBold` | `15px` | `600` | `1.35` | `0` | Merchant names, button labels, budget category names |
-| `body` | `15px` | `400`–`500` | `1.45` | `0` | Chat messages, form inputs, notes |
-| `caption` | `12–13px` | `500`–`600` | `1.35` | `0` | Dates, category subtitles, sync status, forecast subtext |
-| `micro` | `10–11px` | `700` | `1.2` | `+0.6px` | Health badges (`On track`), `Unusual` pill, uppercase section labels |
+### Playable Experience Mapping
 
----
-
-## 4. Tokens — Spacing, Radii & Elevation
-
-**Base unit:** `4px` (8px primary grid)
-
-### 4.1 Spacing Scale
-- `xs`: `4px` — Tight inline icon/text gaps
-- `sm`: `8px` — Chip gaps, card-to-card vertical rhythm
-- `md`: `12px` — Standard card internal padding (compact rows) & form gaps
-- `lg`: `16px` — Screen horizontal gutter (`16px`–`24px`) and hero card padding
-- `xl`: `24px` — Empty state padding, auth card spacing
-- `xxl`: `32px` — Bottom scroll clearance above tab bar
-
-### 4.2 Border Radius
-- `sm` (`8px`): Icon boxes, form inputs, inline alerts, confirmation sub-cards
-- `md` (`12px`): Standard list rows, budget cards, action buttons
-- `lg` (`16px`): Hero summary card, auth cards, chat bubbles, empty-state panels
-- `full` (`999px`): Filter chips, suggestion pills, status badges, circular FAB/send buttons
-
-### 4.3 Elevation & Borders
-Budgie favors **crisp `1px` borders** over heavy blurred shadows (inspired by Duolingo, Bento, and SuperHi):
-- **Standard Cards & Rows:** `borderWidth: 1`, `borderColor: colors.border`, `shadowOpacity: 0` (clean flat separation).
-- **Pressable Feedback:** `opacity: 0.82` on press (`Pressable`), paired with `expo-haptics` on save/budget commit.
-- **Tactile Primary CTA:** Solid `primary` fill (`#2563EB`) with optional `borderBottomWidth: 3` in `#1D4ED8` for a subtle physical pressable feel.
+| Traditional Finance | Budgie Playable Experience |
+|---|---|
+| Monthly Budget | **Budget Health Challenge** |
+| Expense Tracking | **Daily XP Quest** |
+| Savings Goal | **Savings Mission** |
+| Spending Analysis | **Spending Detective** |
+| Financial Habits | **Weekly Streak** |
+| Category Limits | **Category Boss Challenge** |
 
 ---
 
-## 5. Core Components
+## 4. Gamification Design System *(Critical)*
 
-### 5.1 Hero Summary Card (Dashboard)
-- **Surface:** Solid `primary` (`#2563EB`), `16px` radius, `16px`–`20px` padding.
-- **Content:**
-  - Eyebrow label (`Spent this month`) in `#DBEAFE`, `13px` `600`.
-  - Oversized amount (`₹18,420`) in `#FFFFFF`, `34px` `800`.
-  - Translucent forecast pill (`rgba(255,255,255,0.16)`, `8px` radius): `"At this pace you'll spend ₹X by month end."`
+### 4.1 Core Loop
+**Log Expense / Ask Budgie → Earn Instant XP → Advance Daily Quests → Protect Streak → Level Up & Unlock Mascot Accessories.**  
+Discipline is driven by **positive reinforcement**, never guilt.
 
-### 5.2 Budget Progress Bar
-- **Container:** `surface` fill, `1px` `border`, `12px` radius, `12px` padding.
-- **Header:** Category icon (`30x30`, `8px` radius, tinted background) + category label on left; status pill (`On track` / `Close to limit` / `Over budget`) on right.
-- **Track:** `8px` height, `999px` radius, `border` background; inner fill uses `success`, `warning`, or `danger` clamped to `100%`.
-- **Footer:** `₹spent / ₹limit` left-aligned, percentage right-aligned.
+### 4.2 XP, Levels & Rewards
+- **XP Actions:**
+  - Log an expense: `+10 XP` (bonus `+5 XP` for attaching a receipt photo).
+  - Log via Ask Budgie natural language: `+15 XP`.
+  - Complete a Daily Quest: `+15` to `+30 XP`.
+  - Finish a day under budget: `+25 XP` streak bonus.
+- **Level Progression:**
+  - Level 1 (*Penny Hatchling*, 0 XP) → Level 2 (*Budget Finch*, 100 XP) → Level 3 (*Savvy Sparrow*, 250 XP) → Level 4 (*Coin Falcon*, 500 XP) → Level 5 (*Treasury Owl*, 1,000 XP).
+  - Each level-up triggers a full-screen celebration modal with confetti and unlocks a new Budgie accessory.
 
-### 5.3 Expense Row
-- **Container:** `surface` fill, `1px` `border`, `12px` radius, `12px` padding, `minHeight: 64px` (accessible tap target).
-- **Left:** `40x40` tinted category icon box (`8px` radius).
-- **Middle:** Merchant name (`15px` `600`), optional receipt icon, optional `Unusual` pill (`warningSoft`/`warning`), and `Category · YYYY-MM-DD` subtitle.
-- **Right:** Negative amount (`-₹240`, `15px` `700`) and optional sync indicator (`Pending`, `Syncing…`, `Failed`).
+### 4.3 Daily Quests & Challenges
+Displayed prominently on the **Dashboard** as a compact 3-row **Daily Quests Card**:
+- Header: `"Your Daily Quests"` + `"2/3 completed"` + `"50/65 XP"` glossy gold progress bar.
+- Example Quests:
+  1. `Log 3 expenses` — **Completed** (`+20 XP`, green checkmark)
+  2. `Stay under today's budget` — **Completed** (`+30 XP`, green checkmark)
+  3. `Review your spending` — **Next quest** (`+15 XP`, Macaw Blue `"GO"` pill)
+- **Category Boss Challenges:** Tap any category budget to enter its *Category Boss* view—staying under 80% keeps the boss shield intact.
 
-### 5.4 Chat Bubbles & Confirmation Cards (Ask Budgie)
-- **Layout:** `maxWidth: '80%'` so bubbles never stretch edge-to-edge; text wraps naturally.
-- **User Bubble:** Right-aligned, `primary` fill, white text, `16px` radius, with delivery status (`Sending…` → `Sent` → `Delivered` or red `Failed · Tap to retry`) directly below.
-- **Assistant Bubble:** Left-aligned, `assistantBubble` fill with `1px` `border`, optional embedded **Confirmation Card** (`background` fill, `8px` radius, `1px` `border`) with title, subtitle, and `View Expense →` / `View Category →` link.
-- **Input Dock:** Pinned above the keyboard via `KeyboardAvoidingView`, bordered top bar (`surface`), `16px` rounded multiline `TextInput`, and `42x42` circular send button.
-
-### 5.5 Status & Offline Banners
-- Full-width slim strips (`8px` vertical padding, `12px` horizontal padding) pinned at the top of `SafeAreaView`:
-  - **Offline:** `warningSoft` background, cloud-offline icon, `"Showing saved data — offline · N waiting to sync"`.
-  - **Pending Sync (Online):** `primarySoft` background, sync icon, `"N changes waiting to sync · Tap to sync"`.
-  - **Synced Confirmation:** `successSoft` background, checkmark icon, `"Back online — all changes synced"`.
-  - **In-App Budget Alert:** Tappable banner that deep-links directly to `CategoryDetail` when tapped.
-
----
-
-## 6. Screen Architecture & Navigation
-
-- **Auth Stack (Separate):** `Login` → `Signup` (centered card layout on `background`, inline error banners).
-- **Bottom Tabs (5):** `Dashboard` · `Expenses` · `Assistant` · `Insights` · `Settings`.
-- **Drill-Down Stack:**
-  - `Expenses` / `Dashboard` → `ExpenseDetail`
-  - `Dashboard` / `Insights` / `Notifications` → `CategoryDetail`
-  - `Dashboard` / `Settings` / `CategoryDetail` → `BudgetEditor`
-- **Modals:**
-  - `AddExpenseModal` (numeric keypad for amount, auto-saved drafts, unsaved-changes guard)
-  - `ReceiptPreviewModal` (dark `#000000` canvas, full-bleed `contain` preview, `Retake / Cancel` vs. `Use Photo`)
+### 4.4 Achievement Collection
+A trophy grid in **Insights** (or **Profile/Settings**) with unlocked colorful 3D badges and locked silhouettes:
+- **First Feather:** Log your very first expense.
+- **7-Day Flame:** Log expenses 7 days in a row.
+- **Receipt Ninja:** Scan and save 5 receipts.
+- **Budget Boss:** Finish a full month with all categories on track.
+- **Zero-Spend Day:** Complete a day with ₹0 spent.
+- **Chat Wiz:** Log 5 expenses using Ask Budgie.
 
 ---
 
-## 7. Do's and Don'ts
+## 5. Budgie Mascot Character System *(Critical)*
+
+Budgie is a expressive green-and-gold **parakeet mascot** that reacts dynamically to the user's financial state across the Dashboard, Ask Budgie chat, Empty States, and Alerts:
+
+| State | Expression | Trigger | Copy Tone |
+|---|---|---|---|
+| **Happy / Cheering** | Big sparkle eyes, wings up | Logged an expense, on track for the month | *"Nice! +10 XP. You're cruising under budget!"* |
+| **Celebrating** | Party hat + confetti | Completed all 3 daily quests or leveled up | *"Quest complete! +30 XP earned!"* |
+| **Detective** | Holding magnifying glass | Insights tab / anomaly detected | *"Hmm, that Uniqlo spend looks 2x bigger than usual!"* |
+| **Shocked** | Wide eyes, feathers puffed | Category hits 100% over-budget | *"Whoa! Food & Drink just crossed 100%. Let's rebalance!"* |
+| **Sleeping** | Cozy perch, `Zzz` bubble | No expenses logged in 48+ hours | *"Zzz... Tap + to wake me up and keep your streak!"* |
+
+### Unlockable Mascot Accessories
+As users level up, they can equip accessories on Budgie in Settings/Profile:
+- **Level 2:** Cool Shades (`#1CB0F6`)
+- **Level 3:** Detective Cap (`#FF9600`)
+- **Level 4:** Golden Crown (`#FFC800`)
+- **Level 5:** Mystic Wizard Hat (`#CE82FF`)
+
+---
+
+## 6. Core UI Components (3D Border System)
+
+- **3D Primary Button:** `primary` (`#58CC02`), `16px` radius, `borderBottomWidth: 4` (`#46A302`), uppercase `15px` `800` white label. Press state: `translateY: 2`, `borderBottomWidth: 2`.
+- **Glossy Budget Progress Bar:** `16px` tall pill (`999px`), `border` track, filled with `primary` / `gold` / `danger` + a `4px` inner top shine strip (`rgba(255,255,255,0.32)`).
+- **Sticker Expense Row:** `minHeight: 68`, `2px` `border` + `3px` `borderStrong` bottom lip, `44x44` vibrant category squircle with `3px` darker bottom lip, bold `tabular-nums` amount.
+- **Ask Budgie Chat:** `maxWidth: 80%` bubbles (`#1CB0F6` user bubble with `#1899D6` lip; `#FFFFFF` / `#202F36` Budgie bubble with `2px` border), quest-style confirmation cards, and `2px` Lingot Lime (`#A5ED6E`) suggestion chips.
+- **Offline & Sync Banners:** High-contrast top strips (`goldSoft` for offline, `secondarySoft` for pending sync, `primarySoft` for synced) that never block local logging.
+
+---
+
+## 7. Animated Interaction Guidelines
+
+- **Button Press Physics:** `100ms` spring down (`translateY: 2`, `borderBottomWidth: 2`) on `onPressIn`, spring back on `onPressOut`.
+- **Animated XP Counters:** Count up smoothly (`+10 XP` floating pill) when an expense is logged.
+- **Progress Bar Fill:** Smooth `400ms` ease-out width transition whenever spending updates.
+- **Confetti Celebrations:** Lightweight burst of green/gold/blue confetti particles on quest completion, streak milestones, and level-ups.
+- **Bottom-Sheet Modals:** Smooth slide-up transitions for `AddExpenseModal` and `ReceiptPreviewModal`.
+- **Skeleton Shimmer:** Soft pulsing `surfaceRecessed` placeholders during initial data loads.
+
+---
+
+## 8. Empty States & Onboarding
+
+- **New User Dashboard:** Sleeping/waving Budgie mascot + `"Ready for your first quest?"` + single big 3D green `"LOG FIRST EXPENSE (+10 XP)"` button.
+- **Filtered Empty List:** Detective Budgie + `"Nothing matched those filters"` + `"CLEAR FILTERS"` ghost 3D button.
+- **Insufficient Insights Data:** `"Log 3 expenses this month to unlock Spending Detective & Forecasts!"`
+
+---
+
+## 9. Sound Effects & Haptics
+
+- **Haptics (`expo-haptics`):**
+  - `ImpactFeedbackStyle.Light`: Filter chip tap, tab switch, 3D button press-in.
+  - `NotificationFeedbackType.Success`: Expense saved, XP earned, quest completed.
+  - `NotificationFeedbackType.Warning`: Budget hits 80% or unsaved-changes prompt.
+- **Optional Sound Effects** *(toggleable in Settings, respects device mute)*:
+  - Soft wooden pop on button press, cheerful 2-note coin chime on `+XP`, fanfare chime on level-up.
+
+---
+
+## 10. Seasonal Events & Leaderboards *(Future / Phase 2)*
+
+- **Monthly Savings League:** Opt-in, privacy-first friendly league where users compete on *% of budget stayed on track* (never raw rupee/dollar amounts).
+- **Seasonal Events:** Limited-time themed quests (e.g., *No-Takeout November*, *Holiday Budget Shield*) awarding exclusive seasonal Budgie accessories.
+
+---
+
+## 11. Do's and Don'ts
 
 ### Do
-- **Keep `primary` (`#2563EB`) as the single action color** so primary buttons, active tabs, and links are unmistakable.
-- **Use `tabular-nums` and bold weights (`700–800`) on currency amounts** to make totals scannable at a glance.
-- **Show immediate local state** (saved expenses, drafts, offline banners) before network sync completes.
-- **Provide explicit loading, error (with Retry), and empty states** on every data-driven screen.
-- **Respect safe areas (`SafeAreaView`) and minimum `44px` tap targets** on all interactive controls.
+- **Follow the 60 / 25 / 10 / 5 color split** so the app stays vibrant yet effortless to read.
+- **Use `2px` borders + `3px–4px` darker bottom lips** on every interactive card and button.
+- **Celebrate small wins** with XP pills, Budgie reactions, and positive copy.
+- **Use `tabular-nums`** on all currency, XP, and percentage figures.
 
 ### Don't
-- **Don't stack heavy blurred drop shadows**—use `1px` `border` separation and surface contrast instead.
-- **Don't stretch chat bubbles edge-to-edge**—cap at `80%` width for clear sender/receiver rhythm.
-- **Don't use warning/danger colors for decorative UI**—reserve amber and red strictly for budget thresholds, anomalies, and errors.
-- **Don't block manual expense entry when camera/photo permissions are denied**—always offer a graceful fallback and `Open Settings` link.
+- **Don't use blurred drop shadows, glassmorphism, or dark banking gradients.**
+- **Don't shame users for overspending**—have Shocked Budgie offer a helpful next step instead.
+- **Don't block offline logging or manual entry** when permissions or network are unavailable.
