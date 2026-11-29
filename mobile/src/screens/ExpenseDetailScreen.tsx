@@ -11,6 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { TactileButton } from '../components/TactileButton';
 import { useApp } from '../context/AppContext';
 import { CATEGORY_MAP } from '../data/mockData';
 import { radius, spacing } from '../theme/colors';
@@ -25,9 +26,7 @@ export function ExpenseDetailScreen({ route, navigation }: Props) {
   const expense = expenses.find((e) => e.id === expenseId);
 
   useEffect(() => {
-    if (expense) {
-      setLastViewedExpenseId(expense.id);
-    }
+    if (expense) setLastViewedExpenseId(expense.id);
   }, [expense, setLastViewedExpenseId]);
 
   if (!expense) {
@@ -59,26 +58,35 @@ export function ExpenseDetailScreen({ route, navigation }: Props) {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <View style={[styles.hero, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.iconBox, { backgroundColor: `${meta.color}20` }]}>
-            <Ionicons name={meta.icon as any} size={28} color={meta.color} />
+        <View style={styles.hero}>
+          <View style={[styles.iconBox, { backgroundColor: `${meta.color}22`, borderColor: meta.color }]}>
+            <Ionicons name={meta.icon as any} size={26} color={meta.color} />
           </View>
-          <Text style={[styles.amount, { color: colors.text }]}>
-            {formatCurrency(expense.amount, settings.currencySymbol)}
+          <Text style={[styles.amount, { color: colors.primary }]}>
+            -{formatCurrency(expense.amount, settings.currencySymbol)}
           </Text>
           <Text style={[styles.merchant, { color: colors.text }]}>{expense.merchant}</Text>
-          <Text style={[styles.meta, { color: colors.textSecondary }]}>
-            {meta.label} · {expense.date}
-          </Text>
+          <View style={[styles.catBadge, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
+            <Text style={[styles.catText, { color: colors.textSecondary }]}>
+              {meta.label.toUpperCase()}
+            </Text>
+          </View>
         </View>
 
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={styles.detailRow}>
+        {/* Clean Hairline Key-Value Table */}
+        <View style={[styles.table, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
+          <View style={[styles.tableRow, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Date</Text>
+            <Text style={[styles.value, { color: colors.text }]}>{expense.date}</Text>
+          </View>
+          <View style={[styles.tableRow, { borderBottomColor: expense.note ? colors.border : 'transparent' }]}>
             <Text style={[styles.label, { color: colors.textSecondary }]}>Sync Status</Text>
-            <Text style={[styles.value, { color: colors.text }]}>{expense.syncStatus}</Text>
+            <Text style={[styles.value, { color: colors.success }]}>
+              {expense.syncStatus.toUpperCase()}
+            </Text>
           </View>
           {expense.note ? (
-            <View style={[styles.detailRow, { marginTop: spacing.sm }]}>
+            <View style={[styles.tableRow, { borderBottomColor: 'transparent' }]}>
               <Text style={[styles.label, { color: colors.textSecondary }]}>Note</Text>
               <Text style={[styles.value, { color: colors.text }]}>{expense.note}</Text>
             </View>
@@ -86,15 +94,11 @@ export function ExpenseDetailScreen({ route, navigation }: Props) {
         </View>
 
         {expense.receiptUri && (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.receiptCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
             <View style={styles.receiptHeader}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Receipt</Text>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>RECEIPT</Text>
               <Text style={[styles.receiptBadge, { color: colors.primary }]}>
-                {expense.receiptStatus === 'saved'
-                  ? 'Saved on server'
-                  : expense.receiptStatus === 'uploading'
-                  ? 'Uploading…'
-                  : 'Not uploaded yet'}
+                {expense.receiptStatus === 'saved' ? 'SAVED IN CLOUD' : 'LOCAL'}
               </Text>
             </View>
             <Pressable
@@ -109,25 +113,23 @@ export function ExpenseDetailScreen({ route, navigation }: Props) {
             </Pressable>
           </View>
         )}
-
-        <View style={styles.actionsRow}>
-          <Pressable
-            onPress={() => navigation.navigate('AddExpenseModal', { expenseId: expense.id })}
-            style={[styles.actionBtn, { backgroundColor: colors.primary }]}
-          >
-            <Ionicons name="create-outline" size={18} color="#FFFFFF" />
-            <Text style={styles.actionText}>Edit</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={handleDelete}
-            style={[styles.actionBtn, { backgroundColor: colors.dangerSoft }]}
-          >
-            <Ionicons name="trash-outline" size={18} color={colors.danger} />
-            <Text style={[styles.actionText, { color: colors.danger }]}>Delete</Text>
-          </Pressable>
-        </View>
       </ScrollView>
+
+      {/* Sticky Bottom Dual-CTA Bar */}
+      <View style={[styles.bottomBar, { backgroundColor: colors.background, borderTopColor: colors.border }]}>
+        <TactileButton
+          label="Edit"
+          variant="primary"
+          onPress={() => navigation.navigate('AddExpenseModal', { expenseId: expense.id })}
+          style={{ flex: 1 }}
+        />
+        <TactileButton
+          label="Delete"
+          variant="danger"
+          onPress={handleDelete}
+          style={{ flex: 1 }}
+        />
+      </View>
     </SafeAreaView>
   );
 }
@@ -135,41 +137,51 @@ export function ExpenseDetailScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  notFound: { fontSize: 16, fontWeight: '600' },
-  content: { padding: spacing.lg, gap: spacing.md },
-  hero: {
-    alignItems: 'center',
-    padding: spacing.xl,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-  },
+  notFound: { fontSize: 16, fontWeight: '700' },
+  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xxl },
+  hero: { alignItems: 'center', paddingVertical: spacing.md },
   iconBox: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     borderRadius: radius.md,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
-  amount: { fontSize: 32, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  merchant: { fontSize: 18, fontWeight: '700', marginTop: 4 },
-  meta: { fontSize: 13, marginTop: 2 },
-  card: { padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
-  detailRow: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.md },
-  label: { fontSize: 13, fontWeight: '600' },
-  value: { fontSize: 14, fontWeight: '500', flexShrink: 1, textAlign: 'right' },
-  receiptHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
-  receiptBadge: { fontSize: 12, fontWeight: '700' },
-  receiptImg: { width: '100%', height: 220, borderRadius: radius.sm },
-  actionsRow: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.sm },
-  actionBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: radius.md,
+  amount: { fontSize: 40, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  merchant: { fontSize: 20, fontWeight: '800', marginTop: 4 },
+  catBadge: {
+    marginTop: spacing.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    borderWidth: 1,
   },
-  actionText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  catText: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  table: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  tableRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    gap: spacing.md,
+  },
+  label: { fontSize: 12, fontWeight: '700' },
+  value: { fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  receiptCard: { padding: spacing.md, borderRadius: radius.md, borderWidth: 1 },
+  receiptHeader: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: spacing.sm },
+  receiptBadge: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  receiptImg: { width: '100%', height: 220, borderRadius: radius.sm },
+  bottomBar: {
+    flexDirection: 'row',
+    gap: spacing.sm + 2,
+    padding: spacing.lg,
+    borderTopWidth: 1,
+  },
 });

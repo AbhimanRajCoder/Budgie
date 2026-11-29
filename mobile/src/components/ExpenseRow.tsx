@@ -12,9 +12,11 @@ import { playSound } from '../utils/sounds';
 interface Props {
   expense: Expense;
   onPress: () => void;
+  grouped?: boolean;
+  isLast?: boolean;
 }
 
-export function ExpenseRow({ expense, onPress }: Props) {
+export function ExpenseRow({ expense, onPress, grouped = false, isLast = false }: Props) {
   const { colors, settings } = useApp();
   const meta = CATEGORY_MAP[expense.category];
 
@@ -26,18 +28,19 @@ export function ExpenseRow({ expense, onPress }: Props) {
         onPress();
       }}
       style={({ pressed }) => [
-        styles.row,
+        grouped ? styles.groupedRow : styles.cardRow,
         {
-          backgroundColor: pressed ? colors.surfaceElevated : colors.surface,
+          backgroundColor: pressed ? colors.surfaceElevated : grouped ? 'transparent' : colors.surface,
           borderColor: colors.border,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
+          borderBottomWidth: grouped ? (isLast ? 0 : 1) : 1,
+          transform: [{ scale: pressed ? 0.985 : 1 }],
         },
       ]}
       accessibilityRole="button"
       accessibilityLabel={`${expense.merchant}, ${formatCurrency(expense.amount, settings.currencySymbol)}, ${meta.label}`}
     >
       <View style={[styles.iconBox, { backgroundColor: `${meta.color}22`, borderColor: meta.color }]}>
-        <Ionicons name={meta.icon as any} size={18} color={meta.color} />
+        <Ionicons name={meta.icon as any} size={17} color={meta.color} />
       </View>
 
       <View style={styles.mid}>
@@ -45,7 +48,7 @@ export function ExpenseRow({ expense, onPress }: Props) {
           <Text style={[styles.merchant, { color: colors.text }]} numberOfLines={1}>
             {expense.merchant}
           </Text>
-          {expense.receiptUri && <Ionicons name="image" size={14} color={colors.secondary} />}
+          {expense.receiptUri && <Ionicons name="image" size={13} color={colors.secondary} />}
           {expense.isAnomaly && (
             <View style={[styles.tag, { backgroundColor: colors.goldSoft, borderColor: colors.gold }]}>
               <Text style={[styles.tagText, { color: colors.gold }]}>UNUSUAL</Text>
@@ -53,7 +56,8 @@ export function ExpenseRow({ expense, onPress }: Props) {
           )}
         </View>
         <Text style={[styles.sub, { color: colors.textSecondary }]} numberOfLines={1}>
-          {meta.label} · {expense.date}
+          {meta.label}
+          {!grouped ? ` · ${expense.date}` : expense.note ? ` · ${expense.note}` : ''}
         </Text>
       </View>
 
@@ -88,65 +92,44 @@ export function ExpenseRow({ expense, onPress }: Props) {
 }
 
 const styles = StyleSheet.create({
-  row: {
+  cardRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 64,
+    minHeight: 62,
     padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
     marginBottom: spacing.sm,
     gap: spacing.md,
   },
+  groupedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 60,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+    gap: spacing.md,
+  },
   iconBox: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: radius.sm,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  mid: {
-    flex: 1,
-  },
-  merchantRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  merchant: {
-    fontSize: 15,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
+  mid: { flex: 1 },
+  merchantRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  merchant: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
   tag: {
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: radius.full,
     borderWidth: 1,
   },
-  tagText: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  sub: {
-    fontSize: 12,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  right: {
-    alignItems: 'flex-end',
-  },
-  amount: {
-    fontSize: 15,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  syncLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    marginTop: 2,
-    letterSpacing: 0.5,
-  },
+  tagText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  sub: { fontSize: 12, fontWeight: '500', marginTop: 2 },
+  right: { alignItems: 'flex-end' },
+  amount: { fontSize: 15, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  syncLabel: { fontSize: 9, fontWeight: '800', marginTop: 2, letterSpacing: 0.5 },
 });

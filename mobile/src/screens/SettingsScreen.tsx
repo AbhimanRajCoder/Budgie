@@ -15,6 +15,7 @@ import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { BudgieMascot } from '../components/BudgieMascot';
 import { OfflineBanner } from '../components/OfflineBanner';
 import { TactileButton } from '../components/TactileButton';
 import { useApp } from '../context/AppContext';
@@ -125,17 +126,18 @@ export function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
 
-        {/* Matiks Blush Rank Banner */}
+        {/* Matiks Blush Rank Banner with Overlapping Avatar & XP Bar */}
         <View style={[styles.rankBanner, { backgroundColor: colors.blush, borderColor: colors.border }]}>
+          <BudgieMascot size="sm" mood="happy" accessory={gamification.equippedAccessory} />
           <View style={styles.rankTextWrap}>
-            <Text style={styles.rankOverline}>PLAYER TIER</Text>
+            <Text style={styles.rankOverline}>PLAYER TIER · LV.{levelInfo.level}</Text>
             <Text style={styles.rankTitle}>{levelInfo.title.toUpperCase()}</Text>
+            <View style={styles.xpBarTrack}>
+              <View style={[styles.xpBarFill, { width: `${levelInfo.progressRatio * 100}%` }]} />
+            </View>
             <Text style={styles.rankSub}>
               {user?.name} · {gamification.xp} XP
             </Text>
-          </View>
-          <View style={styles.lvlPill}>
-            <Text style={styles.lvlText}>LV.{levelInfo.level}</Text>
           </View>
         </View>
 
@@ -350,7 +352,7 @@ const styles = StyleSheet.create({
   rankBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing.md,
     padding: spacing.lg,
     borderRadius: radius.lg,
     borderWidth: 1,
@@ -358,15 +360,21 @@ const styles = StyleSheet.create({
   },
   rankTextWrap: { flex: 1 },
   rankOverline: { color: '#121212', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
-  rankTitle: { color: '#121212', fontSize: 22, fontWeight: '900', letterSpacing: 0.5, marginTop: 2 },
-  rankSub: { color: '#2C2C2C', fontSize: 12, fontWeight: '700', marginTop: 2 },
-  lvlPill: {
+  rankTitle: { color: '#121212', fontSize: 20, fontWeight: '900', letterSpacing: 0.5, marginTop: 2 },
+  xpBarTrack: {
+    height: 6,
+    backgroundColor: 'rgba(18,18,18,0.18)',
+    borderRadius: radius.full,
+    overflow: 'hidden',
+    marginTop: 6,
+    marginBottom: 4,
+  },
+  xpBarFill: {
+    height: '100%',
     backgroundColor: '#121212',
-    paddingHorizontal: 14,
-    paddingVertical: 7,
     borderRadius: radius.full,
   },
-  lvlText: { color: '#B8FF47', fontSize: 12, fontWeight: '900' },
+  rankSub: { color: '#2C2C2C', fontSize: 11, fontWeight: '700' },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '800',

@@ -57,6 +57,8 @@ export function AssistantScreen() {
               backgroundColor: isUser ? colors.userBubble : colors.assistantBubble,
               borderColor: isUser ? colors.secondary : colors.border,
               borderWidth: 1,
+              borderLeftWidth: isUser ? 1 : 3,
+              borderLeftColor: isUser ? colors.secondary : colors.primary,
             },
           ]}
         >

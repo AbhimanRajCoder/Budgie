@@ -33,7 +33,6 @@ import { playSound } from '../utils/sounds';
 
 export function DashboardScreen() {
   const {
-    user,
     expenses,
     budgets,
     colors,
@@ -44,10 +43,9 @@ export function DashboardScreen() {
     lastViewedExpenseId,
     expenseDraft,
     gamification,
-    levelInfo,
     mascotMood,
   } = useApp();
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation = useNavigation<any>();
 
   const monthlyTotal = getMonthlyTotal(expenses);
   const forecast = getMonthEndForecast(expenses);
@@ -60,6 +58,21 @@ export function DashboardScreen() {
     (b) => getBudgetHealth(getCategorySpend(expenses, b.category), b) === 'on_track',
   ).length;
 
+  // Show top 3 budgets sorted by highest utilization % so Home stays focused
+  const topBudgets = [...budgets]
+    .sort((a, b) => {
+      const pctA = a.limit > 0 ? getCategorySpend(expenses, a.category) / a.limit : 0;
+      const pctB = b.limit > 0 ? getCategorySpend(expenses, b.category) / b.limit : 0;
+      return pctB - pctA;
+    })
+    .slice(0, 3);
+
+  const navWithTap = (fn: () => void) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    playSound('tap', settings.soundEnabled);
+    fn();
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
       <OfflineBanner />
@@ -71,6 +84,10 @@ export function DashboardScreen() {
       >
         {/* Top Matiks Resource Bar */}
         <View style={styles.topRow}>
+          <View style={styles.brandMini}>
+            <Text style={styles.brandGlyph}>o/o</Text>
+          </View>
+
           <View style={styles.resourceRow}>
             <View style={[styles.resPill, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
               <View style={[styles.resDot, { backgroundColor: colors.success }]}>
@@ -92,143 +109,141 @@ export function DashboardScreen() {
               <View style={[styles.resDot, { backgroundColor: colors.secondary }]}>
                 <Ionicons name="flash" size={11} color="#121212" />
               </View>
-              <Text style={[styles.resVal, { color: colors.text }]}>{gamification.xp} XP</Text>
+              <Text style={[styles.resVal, { color: colors.text }]}>{gamification.xp}</Text>
             </View>
           </View>
 
           <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-              playSound('tap', settings.soundEnabled);
-              navigation.navigate('AddExpenseModal', {});
-            }}
+            onPress={() => navWithTap(() => navigation.navigate('AddExpenseModal', {}))}
             style={({ pressed }) => [
-              styles.addBtn,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.secondary,
-                transform: [{ scale: pressed ? 0.95 : 1 }],
-              },
+              styles.quickPlus,
+              { backgroundColor: colors.primary, transform: [{ scale: pressed ? 0.92 : 1 }] },
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Add new expense"
+            accessibilityLabel="Quick add expense"
           >
-            <Ionicons name="add" size={18} color={colors.primary} />
-            <Text style={[styles.addBtnText, { color: colors.text }]}>LOG</Text>
+            <Ionicons name="add" size={20} color="#121212" />
           </Pressable>
         </View>
-
-        {/* Arena Player Subheader */}
-        <View style={styles.playerRow}>
-          <Text style={[styles.overline, { color: colors.textSecondary }]}>
-            LV.{levelInfo.level} · {levelInfo.title.toUpperCase()}
-          </Text>
-          <Text style={[styles.headerTitle, { color: colors.text }]}>
-            {user?.name?.split(' ')[0] || 'Player'}&apos;s Arena
-          </Text>
-        </View>
-
-        <BudgieMascot mood={mascotMood} accessory={gamification.equippedAccessory} />
 
         {isLoadingData && expenses.length === 0 ? (
           <View style={[styles.skeletonCard, { backgroundColor: colors.skeleton }]} />
         ) : dataError ? (
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
+          <View style={[styles.errCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.danger }]}>
             <Text style={[styles.errorText, { color: colors.danger }]}>{dataError}</Text>
             <TactileButton label="Retry" onPress={refreshData} variant="secondary" />
           </View>
         ) : null}
 
-        {/* Matiks Dark Arena Hero Card */}
-        <View
-          style={[
-            styles.heroCard,
-            { backgroundColor: colors.surfaceRecessed, borderColor: colors.border },
-          ]}
-        >
-          <View style={styles.heroTopRow}>
-            <Text style={[styles.overline, { color: colors.textSecondary }]}>SPENT THIS MONTH</Text>
-            <View style={[styles.liveBadge, { backgroundColor: colors.successSoft, borderColor: colors.success }]}>
-              <View style={[styles.liveDot, { backgroundColor: colors.success }]} />
-              <Text style={[styles.liveText, { color: colors.success }]}>LIVE</Text>
+        {/* Asymmetric 2-Column Split Hero Bento */}
+        <View style={styles.bentoRow}>
+          <View style={[styles.bentoLeft, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
+            <Text style={[styles.overline, { color: colors.textSecondary }]}>THIS MONTH</Text>
+            <Text style={[styles.heroAmount, { color: colors.primary }]} numberOfLines={1} adjustsFontSizeToFit>
+              {formatCurrency(monthlyTotal, settings.currencySymbol)}
+            </Text>
+            <View style={styles.paceRow}>
+              <Ionicons name="trending-up" size={13} color={colors.secondary} />
+              <Text style={[styles.paceText, { color: colors.textSecondary }]} numberOfLines={1}>
+                Pace: {formatCurrency(forecast, settings.currencySymbol)}
+              </Text>
             </View>
           </View>
-          <Text style={[styles.heroAmount, { color: colors.primary }]}>
-            {formatCurrency(monthlyTotal, settings.currencySymbol)}
-          </Text>
-          <View style={[styles.forecastPill, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Ionicons name="trending-up" size={15} color={colors.secondary} />
-            <Text style={[styles.forecastText, { color: colors.textSecondary }]}>
-              At this pace you&apos;ll spend{' '}
-              <Text style={{ color: colors.text, fontWeight: '800' }}>
-                {formatCurrency(forecast, settings.currencySymbol)}
-              </Text>{' '}
-              by month end.
+
+          <View style={[styles.bentoRight, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
+            <BudgieMascot size="sm" mood={mascotMood} accessory={gamification.equippedAccessory} />
+            <Text style={[styles.safeRatio, { color: colors.text }]}>
+              {onTrackCount}/{budgets.length}
             </Text>
+            <Text style={[styles.safeLabel, { color: colors.success }]}>SAFE</Text>
           </View>
         </View>
+
+        {/* 4 Matiks Quick-Action Mode Tiles */}
+        <View style={styles.modesGrid}>
+          {[
+            {
+              label: 'LOG',
+              icon: 'keypad',
+              color: colors.primary,
+              onPress: () => navigation.navigate('AddExpenseModal', {}),
+            },
+            {
+              label: 'SCAN',
+              icon: 'camera',
+              color: '#38BDF8',
+              onPress: () => navigation.navigate('AddExpenseModal', {}),
+            },
+            {
+              label: 'ASK',
+              icon: 'sparkles',
+              color: colors.secondary,
+              onPress: () => navigation.navigate('Assistant'),
+            },
+            {
+              label: 'BUDGETS',
+              icon: 'shield-checkmark',
+              color: colors.gold,
+              onPress: () => navigation.navigate('BudgetEditor', {}),
+            },
+          ].map((tile) => (
+            <Pressable
+              key={tile.label}
+              onPress={() => navWithTap(tile.onPress)}
+              style={({ pressed }) => [
+                styles.modeTile,
+                {
+                  backgroundColor: pressed ? colors.surfaceElevated : colors.surfaceRecessed,
+                  borderColor: colors.border,
+                  transform: [{ scale: pressed ? 0.95 : 1 }],
+                },
+              ]}
+            >
+              <View style={[styles.modeIconWrap, { backgroundColor: `${tile.color}1E` }]}>
+                <Ionicons name={tile.icon as any} size={20} color={tile.color} />
+              </View>
+              <Text style={[styles.modeLabel, { color: colors.textSecondary }]}>{tile.label}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        {/* Draft / Continue Compact Strips */}
+        {expenseDraft && (expenseDraft.amount || expenseDraft.merchant) && (
+          <Pressable
+            onPress={() => navWithTap(() => navigation.navigate('AddExpenseModal', { expenseId: expenseDraft.id }))}
+            style={[styles.stripCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.primary }]}
+          >
+            <Ionicons name="create" size={16} color={colors.primary} />
+            <Text style={[styles.stripText, { color: colors.text }]} numberOfLines={1}>
+              Resume draft: {expenseDraft.merchant || 'Expense'}{' '}
+              {expenseDraft.amount ? `(${settings.currencySymbol}${expenseDraft.amount})` : ''}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+          </Pressable>
+        )}
+
+        {lastExpense && (
+          <Pressable
+            onPress={() => navWithTap(() => navigation.navigate('ExpenseDetail', { expenseId: lastExpense.id }))}
+            style={[styles.stripCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}
+          >
+            <Ionicons name="time" size={16} color={colors.secondary} />
+            <Text style={[styles.stripText, { color: colors.text }]} numberOfLines={1}>
+              Last viewed: {lastExpense.merchant} · {formatCurrency(lastExpense.amount, settings.currencySymbol)}
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </Pressable>
+        )}
 
         {/* Daily Challenges */}
         <DailyQuestsCard />
 
-        {/* Draft Resume Banner */}
-        {expenseDraft && (expenseDraft.amount || expenseDraft.merchant) && (
-          <Pressable
-            onPress={() => navigation.navigate('AddExpenseModal', { expenseId: expenseDraft.id })}
-            style={[
-              styles.resumeCard,
-              { backgroundColor: colors.surface, borderColor: colors.primary },
-            ]}
-          >
-            <Ionicons name="create" size={18} color={colors.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.resumeTitle, { color: colors.text }]}>Unfinished expense draft</Text>
-              <Text style={[styles.resumeSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                {expenseDraft.merchant || 'Draft'} ·{' '}
-                {expenseDraft.amount ? `${settings.currencySymbol}${expenseDraft.amount}` : 'No amount yet'}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.primary} />
-          </Pressable>
-        )}
-
-        {/* Continue Where You Left Off */}
-        {lastExpense && (
-          <Pressable
-            onPress={() => navigation.navigate('ExpenseDetail', { expenseId: lastExpense.id })}
-            style={({ pressed }) => [
-              styles.resumeCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                transform: [{ scale: pressed ? 0.98 : 1 }],
-              },
-            ]}
-          >
-            <Ionicons name="time" size={18} color={colors.secondary} />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.resumeTitle, { color: colors.text }]}>Continue where you left off</Text>
-              <Text style={[styles.resumeSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                {lastExpense.merchant} · {formatCurrency(lastExpense.amount, settings.currencySymbol)} (
-                {CATEGORY_MAP[lastExpense.category].label})
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </Pressable>
-        )}
-
         {expenses.length === 0 ? (
-          <View style={[styles.emptyCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.emptyCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
             <Text style={[styles.emptyTitle, { color: colors.text }]}>READY FOR YOUR FIRST QUEST?</Text>
             <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
-              Log your first expense to wake Budgie up and earn +10 XP.
+              Tap LOG above to enter your first expense on the keypad (+10 XP).
             </Text>
-            <TactileButton
-              label="Log First Expense (+10 XP)"
-              onPress={() => navigation.navigate('AddExpenseModal', {})}
-              variant="secondary"
-              style={{ marginTop: spacing.md, width: '100%' }}
-            />
           </View>
         ) : (
           <>
@@ -241,18 +256,12 @@ export function DashboardScreen() {
                   {anomalies.map((item) => (
                     <Pressable
                       key={item.id}
-                      onPress={() => navigation.navigate('ExpenseDetail', { expenseId: item.id })}
-                      style={[
-                        styles.anomalyCard,
-                        { backgroundColor: colors.surface, borderColor: colors.gold },
-                      ]}
+                      onPress={() => navWithTap(() => navigation.navigate('ExpenseDetail', { expenseId: item.id }))}
+                      style={[styles.anomalyCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.gold }]}
                     >
-                      <View style={styles.anomalyTop}>
-                        <Ionicons name="warning" size={14} color={colors.gold} />
-                        <Text style={[styles.anomalyTag, { color: colors.gold }]}>
-                          {CATEGORY_MAP[item.category].label.toUpperCase()}
-                        </Text>
-                      </View>
+                      <Text style={[styles.anomalyTag, { color: colors.gold }]}>
+                        {CATEGORY_MAP[item.category].label.toUpperCase()}
+                      </Text>
                       <Text style={[styles.anomalyMerchant, { color: colors.text }]} numberOfLines={1}>
                         {item.merchant}
                       </Text>
@@ -267,12 +276,12 @@ export function DashboardScreen() {
 
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
-                <Text style={[styles.overline, { color: colors.textSecondary }]}>BUDGET HEALTH</Text>
-                <Pressable onPress={() => navigation.navigate('BudgetEditor', {})}>
-                  <Text style={[styles.editLink, { color: colors.secondary }]}>EDIT</Text>
+                <Text style={[styles.overline, { color: colors.textSecondary }]}>TOP BUDGETS</Text>
+                <Pressable onPress={() => navWithTap(() => navigation.navigate('BudgetEditor', {}))}>
+                  <Text style={[styles.editLink, { color: colors.primary }]}>SEE ALL →</Text>
                 </Pressable>
               </View>
-              {budgets.map((budget) => (
+              {topBudgets.map((budget) => (
                 <BudgetProgressBar
                   key={budget.category}
                   budget={budget}
@@ -295,101 +304,124 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: spacing.md,
+    gap: spacing.sm,
+    marginBottom: spacing.lg,
   },
-  resourceRow: { flexDirection: 'row', gap: spacing.xs + 2, flexWrap: 'wrap', flex: 1 },
+  brandMini: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#1A1A1A',
+    borderWidth: 1,
+    borderColor: '#2D2D2D',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandGlyph: { color: '#B8FF47', fontSize: 12, fontWeight: '900', letterSpacing: -0.5 },
+  resourceRow: { flexDirection: 'row', gap: 6, flex: 1 },
   resPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 10,
+    gap: 5,
+    paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: radius.full,
     borderWidth: 1,
   },
   resDot: {
-    width: 18,
-    height: 18,
+    width: 17,
+    height: 17,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  resDotText: { color: '#121212', fontSize: 11, fontWeight: '900' },
+  resDotText: { color: '#121212', fontSize: 10, fontWeight: '900' },
   resVal: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  addBtn: {
-    flexDirection: 'row',
+  quickPlus: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.full,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.sm,
-    borderWidth: 1.5,
+    justifyContent: 'center',
   },
-  addBtnText: { fontWeight: '800', fontSize: 12, letterSpacing: 0.8 },
-  playerRow: { marginBottom: spacing.md },
-  overline: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
-  headerTitle: { fontSize: 26, fontWeight: '800', marginTop: 2 },
-  skeletonCard: { height: 140, borderRadius: radius.lg, marginBottom: spacing.md },
-  card: { padding: spacing.md, borderRadius: radius.md, borderWidth: 1, marginBottom: spacing.md },
-  errorText: { fontSize: 14, fontWeight: '600', marginBottom: spacing.sm },
-  heroCard: {
+  skeletonCard: { height: 120, borderRadius: radius.lg, marginBottom: spacing.md },
+  errCard: { padding: spacing.md, borderRadius: radius.md, borderWidth: 1, marginBottom: spacing.md },
+  errorText: { fontSize: 13, fontWeight: '600', marginBottom: spacing.sm },
+  bentoRow: {
+    flexDirection: 'row',
+    gap: spacing.sm + 2,
+    marginBottom: spacing.md,
+  },
+  bentoLeft: {
+    flex: 2.1,
     padding: spacing.lg,
     borderRadius: radius.lg,
     borderWidth: 1,
-    marginBottom: spacing.md,
+    justifyContent: 'space-between',
   },
-  heroTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  liveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: radius.full,
+  bentoRight: {
+    flex: 1,
+    padding: spacing.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  liveDot: { width: 6, height: 6, borderRadius: 3 },
-  liveText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  overline: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
   heroAmount: {
-    fontSize: 36,
-    fontWeight: '800',
+    fontSize: 32,
+    fontWeight: '900',
     marginTop: 6,
     fontVariant: ['tabular-nums'],
   },
-  forecastPill: {
+  paceRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: spacing.sm },
+  paceText: { fontSize: 12, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  safeRatio: { fontSize: 16, fontWeight: '900', marginTop: 6, fontVariant: ['tabular-nums'] },
+  safeLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  modesGrid: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-  },
-  forecastText: { fontSize: 12, fontWeight: '600', flex: 1 },
-  resumeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
+    gap: spacing.sm,
     marginBottom: spacing.md,
   },
-  resumeTitle: { fontSize: 14, fontWeight: '700' },
-  resumeSub: { fontSize: 12, fontWeight: '500', marginTop: 2 },
+  modeTile: {
+    flex: 1,
+    paddingVertical: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  modeIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modeLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  stripCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 11,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    marginBottom: spacing.sm,
+  },
+  stripText: { flex: 1, fontSize: 13, fontWeight: '600' },
   section: { marginTop: spacing.md },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.sm },
-  editLink: { fontSize: 12, fontWeight: '800', letterSpacing: 0.8 },
-  strip: { gap: spacing.sm, paddingBottom: spacing.sm },
+  editLink: { fontSize: 11, fontWeight: '800', letterSpacing: 0.8 },
+  strip: { gap: spacing.sm, paddingBottom: spacing.xs },
   anomalyCard: {
-    width: 164,
+    width: 150,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
-  anomalyTop: { flexDirection: 'row', alignItems: 'center', gap: 5, marginBottom: 6 },
-  anomalyTag: { fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  anomalyTag: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8, marginBottom: 4 },
   anomalyMerchant: { fontSize: 14, fontWeight: '700' },
   anomalyAmount: { fontSize: 16, fontWeight: '800', marginTop: 2, fontVariant: ['tabular-nums'] },
   emptyCard: {
@@ -397,8 +429,8 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     borderRadius: radius.lg,
     borderWidth: 1,
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
-  emptyTitle: { fontSize: 16, fontWeight: '800', letterSpacing: 0.5 },
+  emptyTitle: { fontSize: 15, fontWeight: '800', letterSpacing: 0.5 },
   emptySub: { fontSize: 13, fontWeight: '500', textAlign: 'center', marginTop: 6 },
 });

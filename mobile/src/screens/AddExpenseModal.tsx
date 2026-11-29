@@ -12,15 +12,21 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { TactileButton } from '../components/TactileButton';
 import { useApp } from '../context/AppContext';
 import { CATEGORIES } from '../data/mockData';
 import { radius, spacing } from '../theme/colors';
 import { CategoryId, ReceiptUploadStatus, RootStackParamList } from '../types';
+import { playSound } from '../utils/sounds';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddExpenseModal'>;
+
+const QUICK_MERCHANTS = ['Starbucks', 'Uber', 'Swiggy', 'BigBasket', 'Netflix'];
+const NUMPAD_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'DEL'];
 
 export function AddExpenseModal({ route, navigation }: Props) {
   const { expenseId, prefillCategory } = route.params || {};
@@ -57,7 +63,6 @@ export function AddExpenseModal({ route, navigation }: Props) {
   );
   const [permissionBlocked, setPermissionBlocked] = useState(false);
 
-  // Auto-save draft when typing (C1, C3)
   useEffect(() => {
     if (existing || savedSuccessfully.current) return;
     if (amount || merchant || note || receiptUri) {
@@ -74,7 +79,6 @@ export function AddExpenseModal({ route, navigation }: Props) {
     }
   }, [amount, category, merchant, date, note, receiptUri, receiptStatus, existing, expenseId, saveExpenseDraft]);
 
-  // Recheck permission if user returns from Settings (C5)
   useEffect(() => {
     const sub = AppState.addEventListener('change', async (state) => {
       if (state === 'active' && permissionBlocked) {
@@ -85,7 +89,6 @@ export function AddExpenseModal({ route, navigation }: Props) {
     return () => sub.remove();
   }, [permissionBlocked]);
 
-  // Warn before discarding unsaved changes (C2)
   useEffect(() => {
     const hasUnsaved = !savedSuccessfully.current && (amount.trim().length > 0 || merchant.trim().length > 0);
     const unsub = navigation.addListener('beforeRemove', (e) => {
@@ -96,10 +99,7 @@ export function AddExpenseModal({ route, navigation }: Props) {
         'Your draft is auto-saved if you keep it, or you can discard it.',
         [
           { text: 'Keep Editing', style: 'cancel' },
-          {
-            text: 'Save Draft & Leave',
-            onPress: () => navigation.dispatch(e.data.action),
-          },
+          { text: 'Save Draft & Leave', onPress: () => navigation.dispatch(e.data.action) },
           {
             text: 'Discard',
             style: 'destructive',
@@ -113,6 +113,18 @@ export function AddExpenseModal({ route, navigation }: Props) {
     });
     return unsub;
   }, [navigation, amount, merchant, saveExpenseDraft]);
+
+  const handleKey = (key: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    playSound('tap', settings.soundEnabled);
+    if (key === 'DEL') {
+      setAmount((prev) => prev.slice(0, -1));
+      return;
+    }
+    if (key === '.' && amount.includes('.')) return;
+    if (amount.length >= 8) return;
+    setAmount((prev) => (prev === '0' && key !== '.' ? key : prev + key));
+  };
 
   const handlePickReceipt = (source: 'camera' | 'gallery') => {
     const reason =
@@ -131,13 +143,8 @@ export function AddExpenseModal({ route, navigation }: Props) {
               : await ImagePicker.requestMediaLibraryPermissionsAsync();
 
           if (!perm.granted) {
-            if (!perm.canAskAgain) {
-              setPermissionBlocked(true);
-            }
-            Alert.alert(
-              'Permission Needed',
-              'No problem — you can still enter all expense details manually without a photo.',
-            );
+            if (!perm.canAskAgain) setPermissionBlocked(true);
+            Alert.alert('Permission Needed', 'You can still enter all expense details manually without a photo.');
             return;
           }
 
@@ -148,9 +155,8 @@ export function AddExpenseModal({ route, navigation }: Props) {
               : await ImagePicker.launchImageLibraryAsync({ quality: 0.7 });
 
           if (!result.canceled && result.assets[0]?.uri) {
-            const pickedUri = result.assets[0].uri;
             navigation.navigate('ReceiptPreviewModal', {
-              uri: pickedUri,
+              uri: result.assets[0].uri,
               onConfirm: (confirmedUri) => {
                 setReceiptUri(confirmedUri);
                 setReceiptStatus('not_uploaded');
@@ -165,11 +171,13 @@ export function AddExpenseModal({ route, navigation }: Props) {
   const handleSave = async () => {
     const parsedAmount = parseFloat(amount);
     if (!parsedAmount || parsedAmount <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter an amount greater than 0.');
+      playSound('error', settings.soundEnabled);
+      Alert.alert('Invalid Amount', 'Tap an amount greater than 0 on the keypad.');
       return;
     }
     if (!merchant.trim()) {
-      Alert.alert('Missing Merchant', 'Please enter a merchant or description.');
+      playSound('error', settings.soundEnabled);
+      Alert.alert('Missing Merchant', 'Enter or tap a merchant name.');
       return;
     }
 
@@ -193,106 +201,139 @@ export function AddExpenseModal({ route, navigation }: Props) {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.label, { color: colors.textSecondary }]}>
-          Amount ({settings.currencySymbol})
-        </Text>
-        <TextInput
-          value={amount}
-          onChangeText={setAmount}
-          placeholder="0"
-          placeholderTextColor={colors.textMuted}
-          keyboardType="decimal-pad"
-          style={[
-            styles.amountInput,
-            { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        />
+        {/* Hero Amount Display */}
+        <View style={styles.amountBox}>
+          <Text style={[styles.overline, { color: colors.textSecondary }]}>ENTER AMOUNT</Text>
+          <Text style={[styles.amountDisplay, { color: amount ? colors.primary : colors.textMuted }]}>
+            {settings.currencySymbol}
+            {amount || '0'}
+          </Text>
+        </View>
 
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Merchant</Text>
-        <TextInput
-          value={merchant}
-          onChangeText={setMerchant}
-          placeholder="e.g. Starbucks, Uber, BigBasket"
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.input,
-            { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        />
-
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Category</Text>
-        <View style={styles.catGrid}>
+        {/* Category Horizontal Strip */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.catRow}>
           {CATEGORIES.map((cat) => {
             const active = category === cat.id;
             return (
               <Pressable
                 key={cat.id}
-                onPress={() => setCategory(cat.id)}
+                onPress={() => {
+                  playSound('tap', settings.soundEnabled);
+                  setCategory(cat.id);
+                }}
                 style={[
                   styles.catChip,
                   {
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    backgroundColor: active ? `${cat.color}26` : colors.surfaceRecessed,
+                    borderColor: active ? cat.color : colors.border,
                   },
                 ]}
               >
-                <Text style={{ color: active ? '#FFFFFF' : colors.text, fontSize: 12, fontWeight: '600' }}>
+                <Ionicons name={cat.icon as any} size={14} color={active ? cat.color : colors.textSecondary} />
+                <Text style={{ color: active ? colors.text : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
                   {cat.label}
                 </Text>
               </Pressable>
             );
           })}
+        </ScrollView>
+
+        {/* Matiks 3x4 Speed-Duel Keypad */}
+        <View style={styles.keypad}>
+          {NUMPAD_KEYS.map((key) => (
+            <Pressable
+              key={key}
+              onPress={() => handleKey(key)}
+              style={({ pressed }) => [
+                styles.keyBtn,
+                {
+                  backgroundColor: pressed ? colors.surfaceElevated : colors.surface,
+                  borderColor: colors.border,
+                  transform: [{ scale: pressed ? 0.94 : 1 }],
+                },
+              ]}
+            >
+              {key === 'DEL' ? (
+                <Ionicons name="backspace-outline" size={22} color={colors.text} />
+              ) : (
+                <Text style={[styles.keyText, { color: colors.text }]}>{key}</Text>
+              )}
+            </Pressable>
+          ))}
         </View>
 
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Date (YYYY-MM-DD)</Text>
-        <TextInput
-          value={date}
-          onChangeText={setDate}
-          placeholder="2026-11-28"
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.input,
-            { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        />
+        {/* Quick Merchant Chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.merchantChips}>
+          {QUICK_MERCHANTS.map((m) => (
+            <Pressable
+              key={m}
+              onPress={() => {
+                playSound('tap', settings.soundEnabled);
+                setMerchant(m);
+              }}
+              style={[
+                styles.mChip,
+                {
+                  backgroundColor: merchant === m ? colors.secondarySoft : colors.surfaceRecessed,
+                  borderColor: merchant === m ? colors.secondary : colors.border,
+                },
+              ]}
+            >
+              <Text style={{ color: merchant === m ? colors.text : colors.textSecondary, fontSize: 12, fontWeight: '700' }}>
+                {m}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
 
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Note (optional)</Text>
-        <TextInput
-          value={note}
-          onChangeText={setNote}
-          placeholder="Add a quick note..."
-          placeholderTextColor={colors.textMuted}
-          style={[
-            styles.input,
-            { color: colors.text, backgroundColor: colors.surface, borderColor: colors.border },
-          ]}
-        />
-
-        <Text style={[styles.label, { color: colors.textSecondary }]}>Receipt (optional)</Text>
-        <View style={styles.receiptRow}>
-          <Pressable
-            onPress={() => handlePickReceipt('camera')}
-            style={[styles.receiptBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Ionicons name="camera-outline" size={18} color={colors.primary} />
-            <Text style={[styles.receiptBtnText, { color: colors.text }]}>Take Photo</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => handlePickReceipt('gallery')}
-            style={[styles.receiptBtn, { backgroundColor: colors.surface, borderColor: colors.border }]}
-          >
-            <Ionicons name="images-outline" size={18} color={colors.primary} />
-            <Text style={[styles.receiptBtnText, { color: colors.text }]}>Gallery</Text>
-          </Pressable>
+        {/* Merchant, Date, Note & Receipt Row */}
+        <View style={[styles.metaCard, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}>
+          <TextInput
+            value={merchant}
+            onChangeText={setMerchant}
+            placeholder="Merchant (e.g. Starbucks)"
+            placeholderTextColor={colors.textMuted}
+            style={[styles.metaInput, { color: colors.text, borderBottomColor: colors.border }]}
+          />
+          <TextInput
+            value={note}
+            onChangeText={setNote}
+            placeholder="Add a note (optional)"
+            placeholderTextColor={colors.textMuted}
+            style={[styles.metaInput, { color: colors.text, borderBottomColor: colors.border }]}
+          />
+          <View style={styles.metaBottomRow}>
+            <TextInput
+              value={date}
+              onChangeText={setDate}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.textMuted}
+              style={[styles.dateInput, { color: colors.textSecondary }]}
+            />
+            <Pressable
+              onPress={() => handlePickReceipt('camera')}
+              style={[styles.receiptPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Ionicons name="camera" size={15} color={colors.primary} />
+              <Text style={[styles.receiptPillText, { color: colors.text }]}>CAMERA</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => handlePickReceipt('gallery')}
+              style={[styles.receiptPill, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            >
+              <Ionicons name="images" size={15} color={colors.secondary} />
+              <Text style={[styles.receiptPillText, { color: colors.text }]}>GALLERY</Text>
+            </Pressable>
+          </View>
         </View>
 
         {permissionBlocked && (
           <Pressable
             onPress={() => Linking.openSettings()}
-            style={[styles.blockedBanner, { backgroundColor: colors.warningSoft }]}
+            style={[styles.blockedBanner, { backgroundColor: colors.goldSoft, borderColor: colors.gold }]}
           >
-            <Text style={[styles.blockedText, { color: colors.text }]}>
-              Camera/photo permission is blocked. Tap here to Open Settings.
+            <Text style={[styles.blockedText, { color: colors.gold }]}>
+              Camera/photo permission blocked. Tap to Open Settings.
             </Text>
           </Pressable>
         )}
@@ -300,26 +341,15 @@ export function AddExpenseModal({ route, navigation }: Props) {
         {receiptUri && (
           <View style={styles.previewWrap}>
             <Image source={{ uri: receiptUri }} style={styles.previewImg} />
-            <Text style={[styles.receiptStatusText, { color: colors.textSecondary }]}>
-              Status: {receiptStatus === 'saved' ? 'Saved' : 'Not uploaded yet'}
-            </Text>
           </View>
         )}
 
-        <Pressable
+        <TactileButton
+          label={existing ? 'Update Expense' : 'Save Expense (+10 XP)'}
           onPress={handleSave}
-          style={({ pressed }) => [
-            styles.saveBtn,
-            {
-              backgroundColor: colors.primary,
-              transform: [{ scale: pressed ? 0.96 : 1 }],
-            },
-          ]}
-        >
-          <Text style={[styles.saveText, { color: '#121212' }]}>
-            {existing ? 'UPDATE EXPENSE' : 'SAVE EXPENSE'}
-          </Text>
-        </Pressable>
+          variant="secondary"
+          style={{ marginTop: spacing.md }}
+        />
       </ScrollView>
     </SafeAreaView>
   );
@@ -328,55 +358,72 @@ export function AddExpenseModal({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
-  label: { fontSize: 13, fontWeight: '600', marginTop: spacing.md, marginBottom: 6 },
-  amountInput: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 14,
-    fontSize: 28,
-    fontWeight: '800',
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    fontSize: 15,
-  },
-  catGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  amountBox: { alignItems: 'center', paddingVertical: spacing.md },
+  overline: { fontSize: 10, fontWeight: '800', letterSpacing: 1.2 },
+  amountDisplay: { fontSize: 44, fontWeight: '900', marginTop: 4, fontVariant: ['tabular-nums'] },
+  catRow: { gap: spacing.xs + 2, paddingVertical: spacing.sm },
   catChip: {
-    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: radius.full,
     borderWidth: 1,
   },
-  receiptRow: { flexDirection: 'row', gap: spacing.sm },
-  receiptBtn: {
-    flex: 1,
+  keypad: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  keyBtn: {
+    width: '31.5%',
+    height: 50,
     borderRadius: radius.sm,
     borderWidth: 1,
-  },
-  receiptBtnText: { fontSize: 14, fontWeight: '600' },
-  blockedBanner: {
-    marginTop: spacing.sm,
-    padding: spacing.sm + 2,
-    borderRadius: radius.sm,
-  },
-  blockedText: { fontSize: 12, fontWeight: '600' },
-  previewWrap: { marginTop: spacing.sm, alignItems: 'center' },
-  previewImg: { width: '100%', height: 160, borderRadius: radius.sm },
-  receiptStatusText: { fontSize: 12, marginTop: 4 },
-  saveBtn: {
-    marginTop: spacing.xl,
-    paddingVertical: 15,
-    borderRadius: radius.md,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  saveText: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  keyText: { fontSize: 20, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  merchantChips: { gap: spacing.xs + 2, marginBottom: spacing.sm + 2 },
+  mChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  metaCard: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+  },
+  metaInput: {
+    paddingVertical: 12,
+    fontSize: 14,
+    fontWeight: '600',
+    borderBottomWidth: 1,
+  },
+  metaBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs + 2,
+    paddingVertical: 10,
+  },
+  dateInput: { flex: 1, fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  receiptPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  receiptPillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  blockedBanner: { marginTop: spacing.sm, padding: spacing.sm, borderRadius: radius.sm, borderWidth: 1 },
+  blockedText: { fontSize: 12, fontWeight: '700' },
+  previewWrap: { marginTop: spacing.sm },
+  previewImg: { width: '100%', height: 140, borderRadius: radius.sm },
 });
