@@ -4,6 +4,7 @@ import NetInfo from '@react-native-community/netinfo';
 import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { AppState, AppStateStatus } from 'react-native';
+import { ApiError, apiRequest, uploadReceiptFile } from '../api/client';
 import {
   CATEGORY_MAP,
   INITIAL_ACHIEVEMENTS,
@@ -34,6 +35,7 @@ import { formatCurrency, getBudgetHealth, getCategorySpend, getMonthlyTotal, par
 
 const STORAGE_KEYS = {
   USER: '@budgie/user',
+  TOKEN: '@budgie/token',
   EXPENSES: '@budgie/expenses',
   BUDGETS: '@budgie/budgets',
   SETTINGS: '@budgie/settings',
@@ -135,6 +137,7 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isHydrated, setIsHydrated] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [authToken, setAuthToken] = useState<string | null>(null);
   const [networkOffline, setNetworkOffline] = useState(false);
   const [forceOfflineSim, setForceOfflineSim] = useState(false);
   const isOffline = networkOffline || forceOfflineSim;
@@ -174,6 +177,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const map = Object.fromEntries(entries);
 
         if (map[STORAGE_KEYS.USER]) setUser(JSON.parse(map[STORAGE_KEYS.USER]!));
+        if (map[STORAGE_KEYS.TOKEN]) setAuthToken(map[STORAGE_KEYS.TOKEN]!);
         if (map[STORAGE_KEYS.EXPENSES]) setExpenses(JSON.parse(map[STORAGE_KEYS.EXPENSES]!));
         if (map[STORAGE_KEYS.BUDGETS]) setBudgets(JSON.parse(map[STORAGE_KEYS.BUDGETS]!));
         if (map[STORAGE_KEYS.SETTINGS]) setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(map[STORAGE_KEYS.SETTINGS]!) });
@@ -231,28 +235,122 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.setItem(STORAGE_KEYS.PENDING_QUEUE, JSON.stringify(pendingQueue));
   }, [pendingQueue, isHydrated]);
 
-  // Process pending offline queue when online (C6)
+  const lastAlertSyncRef = useRef<string>(new Date().toISOString());
+
+  const catchUpMissedAlerts = useCallback(async () => {
+    if (isOffline || !authToken || authToken === 'local-mock-token') return;
+    try {
+      const res = await apiRequest<{ alerts: InAppAlert[] }>(
+        `/api/alerts/missed?since=${encodeURIComponent(lastAlertSyncRef.current)}`,
+        {},
+        authToken,
+      );
+      lastAlertSyncRef.current = new Date().toISOString();
+      if (res.alerts.length > 0) {
+        const latest = res.alerts[res.alerts.length - 1];
+        setActiveInAppAlert(latest);
+      }
+    } catch {
+      // Silent fallback when server is unreachable
+    }
+  }, [isOffline, authToken]);
+
+  // Process pending offline queue with exponential backoff, 401 & 4xx handling (C6)
   const manualSyncNow = useCallback(async () => {
     if (isOffline || pendingQueue.length === 0) return;
 
-    setPendingQueue((prev) => prev.map((op) => ({ ...op, status: 'syncing' })));
-    await new Promise((r) => setTimeout(r, 650));
+    const now = Date.now();
+    const readyOps = pendingQueue.filter((op) => op.status !== 'failed' || op.nextRetryAt <= now);
+    if (readyOps.length === 0) return;
 
-    setExpenses((prev) =>
-      prev.map((e) =>
-        e.syncStatus !== 'synced'
-          ? {
-              ...e,
-              syncStatus: 'synced',
-              receiptStatus: e.receiptUri ? 'saved' : e.receiptStatus,
-            }
-          : e,
-      ),
+    setPendingQueue((prev) =>
+      prev.map((op) => (readyOps.some((r) => r.id === op.id) ? { ...op, status: 'syncing' } : op)),
     );
-    setPendingQueue([]);
-    setSyncBannerMessage('Back online — all changes synced');
-    setTimeout(() => setSyncBannerMessage(null), 3500);
-  }, [isOffline, pendingQueue.length]);
+
+    // Local mock mode when backend server isn't used
+    if (!authToken || authToken === 'local-mock-token') {
+      await new Promise((r) => setTimeout(r, 500));
+      setExpenses((prev) =>
+        prev.map((e) =>
+          e.syncStatus !== 'synced'
+            ? { ...e, syncStatus: 'synced', receiptStatus: e.receiptUri ? 'saved' : e.receiptStatus }
+            : e,
+        ),
+      );
+      setPendingQueue([]);
+      setSyncBannerMessage('Back online — all changes synced');
+      setTimeout(() => setSyncBannerMessage(null), 3500);
+      return;
+    }
+
+    const remaining: PendingSyncOperation[] = [];
+    let sessionExpired = false;
+
+    for (const op of pendingQueue) {
+      if (op.status === 'failed' && op.errorReason) {
+        // Permanent 4xx validation failure — do not retry forever
+        remaining.push(op);
+        continue;
+      }
+
+      try {
+        if (op.type === 'create_expense' || op.type === 'update_expense') {
+          const payload = { ...op.payload } as unknown as Expense;
+          let finalReceiptUri = payload.receiptUri;
+          if (finalReceiptUri && (finalReceiptUri.startsWith('file://') || finalReceiptUri.startsWith('content://'))) {
+            finalReceiptUri = await uploadReceiptFile(finalReceiptUri, authToken);
+          }
+          const path = op.type === 'create_expense' ? '/api/expenses' : `/api/expenses/${payload.id}`;
+          const method = op.type === 'create_expense' ? 'POST' : 'PUT';
+          await apiRequest(path, { method, body: JSON.stringify({ ...payload, receiptUri: finalReceiptUri }) }, authToken);
+
+          setExpenses((prev) =>
+            prev.map((e) =>
+              e.id === payload.id
+                ? { ...e, receiptUri: finalReceiptUri, syncStatus: 'synced', receiptStatus: finalReceiptUri ? 'saved' : 'none' }
+                : e,
+            ),
+          );
+        } else if (op.type === 'delete_expense') {
+          await apiRequest(`/api/expenses/${op.payload.id}`, { method: 'DELETE' }, authToken);
+        }
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          // Redirect to login without losing pending offline changes
+          sessionExpired = true;
+          remaining.push({ ...op, status: 'pending' });
+        } else if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+          // Mark invalid entry failed with clear reason instead of retrying indefinitely
+          remaining.push({ ...op, status: 'failed', errorReason: err.message });
+          const expId = (op.payload as any)?.id;
+          if (expId) {
+            setExpenses((prev) =>
+              prev.map((e) => (e.id === expId ? { ...e, syncStatus: 'failed', syncError: err.message } : e)),
+            );
+          }
+        } else {
+          // Exponential backoff for transient failures
+          const attempts = op.attempts + 1;
+          const delayMs = Math.min(2000 * Math.pow(2, attempts), 60000);
+          remaining.push({ ...op, status: 'failed', attempts, nextRetryAt: Date.now() + delayMs });
+        }
+      }
+    }
+
+    setPendingQueue(remaining);
+
+    if (sessionExpired) {
+      setUser(null);
+      setAuthToken(null);
+      await AsyncStorage.multiRemove([STORAGE_KEYS.USER, STORAGE_KEYS.TOKEN]);
+      return;
+    }
+
+    if (remaining.length === 0) {
+      setSyncBannerMessage('Back online — all changes synced');
+      setTimeout(() => setSyncBannerMessage(null), 3500);
+    }
+  }, [isOffline, pendingQueue, authToken]);
 
   useEffect(() => {
     if (!isOffline && pendingQueue.length > 0 && isHydrated) {
@@ -260,15 +358,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isOffline, pendingQueue.length, isHydrated, manualSyncNow]);
 
-  // AppState foreground listener (C1)
+  // AppState foreground listener (C1, C4)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
-      if (nextState === 'active' && !isOffline && pendingQueue.length > 0) {
-        manualSyncNow();
+      if (nextState === 'active') {
+        if (!isOffline && pendingQueue.length > 0) {
+          manualSyncNow();
+        }
+        catchUpMissedAlerts();
       }
     });
     return () => sub.remove();
-  }, [isOffline, pendingQueue.length, manualSyncNow]);
+  }, [isOffline, pendingQueue.length, manualSyncNow, catchUpMissedAlerts]);
 
   const awardXp = useCallback((amount: number, label: string, questId?: string) => {
     setXpToast({ amount, label });
@@ -392,36 +493,78 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const login = async (email: string, password: string) => {
-    await new Promise((r) => setTimeout(r, 500));
     if (isOffline) {
       return { ok: false, error: 'No internet connection. Please reconnect and try again.' };
     }
     if (!email.includes('@') || password.length < 4) {
       return { ok: false, error: 'Incorrect email or password. Please check your credentials.' };
     }
-    const loggedInUser: User = { ...MOCK_USER, email: email.trim().toLowerCase() };
-    setUser(loggedInUser);
-    await AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(loggedInUser));
-    return { ok: true };
+    try {
+      const res = await apiRequest<{ token: string; user: User }>('/api/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
+      setUser(res.user);
+      setAuthToken(res.token);
+      await AsyncStorage.multiSet([
+        [STORAGE_KEYS.USER, JSON.stringify(res.user)],
+        [STORAGE_KEYS.TOKEN, res.token],
+      ]);
+      return { ok: true };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        return { ok: false, error: err.message };
+      }
+      // Graceful fallback to local demo session if backend isn't running
+      const loggedInUser: User = { ...MOCK_USER, email: email.trim().toLowerCase() };
+      setUser(loggedInUser);
+      setAuthToken('local-mock-token');
+      await AsyncStorage.multiSet([
+        [STORAGE_KEYS.USER, JSON.stringify(loggedInUser)],
+        [STORAGE_KEYS.TOKEN, 'local-mock-token'],
+      ]);
+      return { ok: true };
+    }
   };
 
   const signup = async (name: string, email: string, password: string) => {
-    await new Promise((r) => setTimeout(r, 500));
     if (isOffline) {
       return { ok: false, error: 'No internet connection. Please reconnect and try again.' };
     }
     if (!name.trim() || !email.includes('@') || password.length < 6) {
       return { ok: false, error: 'Enter a valid name, email, and a password of at least 6 characters.' };
     }
-    const newUser: User = { id: `user-${Date.now()}`, name: name.trim(), email: email.trim().toLowerCase() };
-    setUser(newUser);
-    await AsyncStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(newUser));
-    return { ok: true };
+    try {
+      const res = await apiRequest<{ token: string; user: User }>('/api/auth/signup', {
+        method: 'POST',
+        body: JSON.stringify({ name, email, password }),
+      });
+      setUser(res.user);
+      setAuthToken(res.token);
+      await AsyncStorage.multiSet([
+        [STORAGE_KEYS.USER, JSON.stringify(res.user)],
+        [STORAGE_KEYS.TOKEN, res.token],
+      ]);
+      return { ok: true };
+    } catch (err) {
+      if (err instanceof ApiError) {
+        return { ok: false, error: err.message };
+      }
+      const newUser: User = { id: `user-${Date.now()}`, name: name.trim(), email: email.trim().toLowerCase() };
+      setUser(newUser);
+      setAuthToken('local-mock-token');
+      await AsyncStorage.multiSet([
+        [STORAGE_KEYS.USER, JSON.stringify(newUser)],
+        [STORAGE_KEYS.TOKEN, 'local-mock-token'],
+      ]);
+      return { ok: true };
+    }
   };
 
   const logout = async () => {
     setUser(null);
-    await AsyncStorage.removeItem(STORAGE_KEYS.USER);
+    setAuthToken(null);
+    await AsyncStorage.multiRemove([STORAGE_KEYS.USER, STORAGE_KEYS.TOKEN]);
   };
 
   const refreshData = async () => {
