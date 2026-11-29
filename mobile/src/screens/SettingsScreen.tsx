@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as LocalAuthentication from 'expo-local-authentication';
 import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
@@ -47,6 +48,38 @@ export function SettingsScreen() {
   } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [notifDenied, setNotifDenied] = useState(false);
+
+  const handleToggleBiometric = async (next: boolean) => {
+    if (!next) {
+      updateSettings({ biometricLockEnabled: false });
+      return;
+    }
+
+    const hasHardware = await LocalAuthentication.hasHardwareAsync();
+    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+    if (!hasHardware || !isEnrolled) {
+      Alert.alert(
+        'Biometrics Unavailable',
+        'Set up Face ID or Fingerprint in your device settings to use biometric lock.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Open Settings', onPress: () => Linking.openSettings() },
+        ],
+      );
+      return;
+    }
+
+    const res = await LocalAuthentication.authenticateAsync({
+      promptMessage: 'Confirm your identity to enable Biometric Lock',
+      fallbackLabel: 'Use Passcode',
+    });
+
+    if (res.success) {
+      updateSettings({ biometricLockEnabled: true });
+    } else {
+      Alert.alert('Authentication Cancelled', 'Biometric lock was not enabled.');
+    }
+  };
 
   const handleToggleAlerts = async (next: boolean) => {
     if (!next) {
@@ -164,6 +197,21 @@ export function SettingsScreen() {
             <Switch
               value={settings.soundEnabled}
               onValueChange={(v) => updateSettings({ soundEnabled: v })}
+            />
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>Biometric Lock</Text>
+              <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                Require Face ID or Fingerprint on reopen
+              </Text>
+            </View>
+            <Switch
+              value={settings.biometricLockEnabled}
+              onValueChange={handleToggleBiometric}
             />
           </View>
 
