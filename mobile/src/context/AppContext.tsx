@@ -313,6 +313,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           );
         } else if (op.type === 'delete_expense') {
           await apiRequest(`/api/expenses/${op.payload.id}`, { method: 'DELETE' }, authToken);
+        } else if (op.type === 'update_budget') {
+          await apiRequest('/api/budgets', { method: 'PUT', body: JSON.stringify(op.payload) }, authToken);
         }
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) {
@@ -358,7 +360,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [isOffline, pendingQueue.length, isHydrated, manualSyncNow]);
 
-  // AppState foreground listener (C1, C4)
+  // AppState foreground listener + live alert polling fallback (C1, C4)
   useEffect(() => {
     const sub = AppState.addEventListener('change', (nextState: AppStateStatus) => {
       if (nextState === 'active') {
@@ -368,8 +370,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         catchUpMissedAlerts();
       }
     });
-    return () => sub.remove();
-  }, [isOffline, pendingQueue.length, manualSyncNow, catchUpMissedAlerts]);
+    const poll = setInterval(() => {
+      if (user && !isOffline) {
+        catchUpMissedAlerts();
+      }
+    }, 15000);
+    return () => {
+      sub.remove();
+      clearInterval(poll);
+    };
+  }, [user, isOffline, pendingQueue.length, manualSyncNow, catchUpMissedAlerts]);
 
   const awardXp = useCallback((amount: number, label: string, questId?: string) => {
     setXpToast({ amount, label });
@@ -395,10 +405,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      const updatedAchievements = prev.achievements.map((a) => {
+        if (a.unlocked) return a;
+        if (a.id === 'ach-first' && questId === 'quest-log') return { ...a, unlocked: true };
+        if (a.id === 'ach-receipt' && label.includes('Receipt')) return { ...a, unlocked: true };
+        if (a.id === 'ach-chat' && questId === 'quest-chat') return { ...a, unlocked: true };
+        return a;
+      });
+
       const next: GamificationState = {
         ...prev,
         xp: nextXp,
         quests: updatedQuests,
+        achievements: updatedAchievements,
         unlockedAccessories: unlocked,
       };
       AsyncStorage.setItem(STORAGE_KEYS.GAMIFICATION, JSON.stringify(next));
@@ -574,12 +593,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsLoadingData(true);
     setDataError(null);
     try {
-      const [expRes, budRes] = await Promise.all([
+      const [expRes, budRes, chatRes] = await Promise.all([
         apiRequest<{ expenses: Expense[] }>('/api/expenses', {}, tokenToUse),
         apiRequest<{ budgets: Budget[] }>('/api/budgets', {}, tokenToUse),
+        apiRequest<{ messages: ChatMessage[] }>('/api/assistant/messages', {}, tokenToUse),
       ]);
       setExpenses(expRes.expenses);
       setBudgets(budRes.budgets);
+      if (chatRes.messages.length > 0) {
+        setChatMessages(chatRes.messages);
+      } else {
+        setChatMessages(INITIAL_CHAT_MESSAGES);
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setUser(null);
@@ -667,7 +692,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setLastViewedExpenseIdState(null);
       AsyncStorage.removeItem(STORAGE_KEYS.LAST_EXPENSE_ID);
     }
-    if (isOffline) {
+    if (isOffline || (authToken && authToken !== 'local-mock-token')) {
       setPendingQueue((prev) => [
         ...prev,
         {
@@ -676,7 +701,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           payload: { id },
           clientRequestId: `del-${id}`,
           attempts: 0,
-          nextRetryAt: Date.now() + 2000,
+          nextRetryAt: Date.now() + 500,
           status: 'pending',
           createdAt: new Date().toISOString(),
         },
@@ -685,13 +710,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const updateBudget = (category: CategoryId, limit: number, warningThreshold = 80) => {
+    let updatedBudgets: Budget[] = [];
     setBudgets((prev) => {
       const exists = prev.some((b) => b.category === category);
-      if (exists) {
-        return prev.map((b) => (b.category === category ? { ...b, limit, warningThreshold } : b));
-      }
-      return [...prev, { category, limit, warningThreshold }];
+      updatedBudgets = exists
+        ? prev.map((b) => (b.category === category ? { ...b, limit, warningThreshold } : b))
+        : [...prev, { category, limit, warningThreshold }];
+      return updatedBudgets;
     });
+    if (authToken && authToken !== 'local-mock-token') {
+      setPendingQueue((prev) => [
+        ...prev,
+        {
+          id: `op-${Date.now()}`,
+          type: 'update_budget',
+          payload: { budgets: updatedBudgets },
+          clientRequestId: `bud-${Date.now()}`,
+          attempts: 0,
+          nextRetryAt: Date.now() + 500,
+          status: 'pending',
+          createdAt: new Date().toISOString(),
+        },
+      ]);
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   };
 
@@ -761,6 +802,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, status: 'sent' } : m)));
     setIsAssistantTyping(true);
+
+    if (authToken && authToken !== 'local-mock-token') {
+      try {
+        const res = await apiRequest<{ replyMessage?: ChatMessage }>(
+          '/api/assistant/message',
+          { method: 'POST', body: JSON.stringify({ text: trimmed, clientRequestId }) },
+          authToken,
+        );
+        setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, status: 'delivered' } : m)));
+        if (res.replyMessage) {
+          setChatMessages((prev) => [...prev, res.replyMessage!]);
+        }
+        setIsAssistantTyping(false);
+        awardXp(15, 'Asked Budgie', 'quest-chat');
+        syncFromServer(authToken);
+        return;
+      } catch {
+        setIsAssistantTyping(false);
+        setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, status: 'failed' } : m)));
+        return;
+      }
+    }
+
     await new Promise((r) => setTimeout(r, 650));
 
     setChatMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, status: 'delivered' } : m)));
