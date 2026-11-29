@@ -4,6 +4,8 @@ import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
+import { generateBudgieReply } from './gemini.js';
+import { retrieveUserRagContext } from './rag.js';
 import { DEFAULT_BUDGET_CATEGORIES, RECEIPTS_BUCKET, supabase } from './supabase.js';
 
 const PORT = process.env.PORT || 4000;
@@ -528,66 +530,113 @@ app.post('/api/assistant/message', authMiddleware, async (req, res) => {
     'I can help log expenses ("coffee 120 at Starbucks"), answer spending questions ("How much did I spend on food?"), or update budgets ("Set food budget 6000").';
   let card = null;
 
-  const budgetMatch = lower.match(/set\s+([a-z\s&]+?)\s+budget\s+(?:to\s+)?₹?(\d+(?:\.\d+)?)/i);
-  const amountMatch = trimmed.match(/₹?\s*(\d+(?:\.\d+)?)/);
+  // 1. Retrieve live RAG context from Supabase and ask Gemini
+  const ragContext = await retrieveUserRagContext(userId, trimmed);
+  const aiResult = await generateBudgieReply(trimmed, ragContext);
 
-  if (budgetMatch) {
-    const category = detectCategory(budgetMatch[1]);
-    const limit = parseFloat(budgetMatch[2]);
-    await supabase
-      .from('budgets')
-      .upsert(
-        { user_id: userId, category, limit_amount: limit, warning_threshold: 80, updated_at: new Date().toISOString() },
-        { onConflict: 'user_id,category' },
-      );
-    replyText = `Updated your monthly ${category} budget to ₹${Math.round(limit)}.`;
-    card = { title: `${category} Budget`, subtitle: `New monthly limit: ₹${Math.round(limit)}`, amount: limit, category, actionLabel: 'View Category' };
-  } else if (lower.startsWith('how much') || lower.includes('spend on') || lower.includes('spent on') || lower.endsWith('?')) {
-    const isTotal = lower.includes('total') || lower.includes('everything') || lower.includes('all');
-    const category = isTotal ? null : detectCategory(lower);
-    const ym = new Date().toISOString().slice(0, 7);
-    let query = supabase.from('expenses').select('amount').eq('user_id', userId).gte('date', `${ym}-01`);
-    if (category) query = query.eq('category', category);
-    const { data: rows } = await query;
-    const total = (rows || []).reduce((s, r) => s + Number(r.amount), 0);
-    replyText = `This month you've spent ₹${Math.round(total)} on ${category || 'all categories'}.`;
-    card = { title: category || 'Monthly Total', subtitle: `₹${Math.round(total)} spent this month`, amount: total, category: category || undefined };
-  } else if (amountMatch) {
-    const amount = parseFloat(amountMatch[1]);
-    const d = new Date();
-    if (/\byesterday\b/i.test(lower)) d.setDate(d.getDate() - 1);
-    const date = d.toISOString().split('T')[0];
-    const atMatch = trimmed.match(/\bat\s+([A-Za-z0-9\s&'.-]+?)(?:\s+(?:yesterday|today))?$/i);
-    const merchant = atMatch
-      ? atMatch[1].trim()
-      : trimmed.replace(amountMatch[0], '').replace(/\b(yesterday|today|add|spent|on|for)\b/gi, '').trim() || 'Quick Expense';
-    const category = detectCategory(trimmed);
-
-    const { data: created, error: expErr } = await supabase
-      .from('expenses')
-      .insert({
-        user_id: userId,
+  if (aiResult) {
+    replyText = aiResult.reply;
+    if (aiResult.intent === 'add_expense' && aiResult.expense?.amount > 0 && aiResult.expense?.merchant) {
+      const { amount, category, merchant, date, note } = aiResult.expense;
+      const expDate = date || ragContext.today;
+      const { data: created, error: expErr } = await supabase
+        .from('expenses')
+        .insert({
+          user_id: userId,
+          amount,
+          category,
+          merchant: merchant.trim(),
+          date: expDate,
+          note: note || 'Added via Ask Budgie (Gemini)',
+          client_request_id: clientRequestId ? `exp-${clientRequestId}` : null,
+        })
+        .select('*')
+        .single();
+      if (expErr) throw expErr;
+      await evaluateBudgetAlert(userId, category, expDate);
+      card = {
+        title: `${merchant} · ₹${Math.round(amount)}`,
+        subtitle: `${category} · ${expDate}`,
         amount,
         category,
-        merchant,
-        date,
-        note: 'Added via Ask Budgie',
-        client_request_id: clientRequestId ? `exp-${clientRequestId}` : null,
-      })
-      .select('*')
-      .single();
+        actionLabel: 'View Expense',
+        expenseId: created.id,
+      };
+    } else if (aiResult.intent === 'set_budget' && aiResult.budget?.category && aiResult.budget?.limit >= 0) {
+      const { category, limit } = aiResult.budget;
+      await supabase
+        .from('budgets')
+        .upsert(
+          { user_id: userId, category, limit_amount: limit, warning_threshold: 80, updated_at: new Date().toISOString() },
+          { onConflict: 'user_id,category' },
+        );
+      card = {
+        title: `${category} Budget`,
+        subtitle: `New monthly limit: ₹${Math.round(limit)}`,
+        amount: limit,
+        category,
+        actionLabel: 'View Category',
+      };
+    }
+  } else {
+    // 2. Deterministic fallback grounded in Supabase RAG data
+    const budgetMatch = lower.match(/set\s+([a-z\s&]+?)\s+budget\s+(?:to\s+)?₹?(\d+(?:\.\d+)?)/i);
+    const amountMatch = trimmed.match(/₹?\s*(\d+(?:\.\d+)?)/);
 
-    if (expErr) throw expErr;
-    await evaluateBudgetAlert(userId, category, date);
-    replyText = `Logged ₹${Math.round(amount)} at ${merchant}.`;
-    card = {
-      title: `${merchant} · ₹${Math.round(amount)}`,
-      subtitle: `${category} · ${date}`,
-      amount,
-      category,
-      actionLabel: 'View Expense',
-      expenseId: created.id,
-    };
+    if (budgetMatch) {
+      const category = detectCategory(budgetMatch[1]);
+      const limit = parseFloat(budgetMatch[2]);
+      await supabase
+        .from('budgets')
+        .upsert(
+          { user_id: userId, category, limit_amount: limit, warning_threshold: 80, updated_at: new Date().toISOString() },
+          { onConflict: 'user_id,category' },
+        );
+      replyText = `Updated your monthly ${category} budget to ₹${Math.round(limit)}.`;
+      card = { title: `${category} Budget`, subtitle: `New monthly limit: ₹${Math.round(limit)}`, amount: limit, category, actionLabel: 'View Category' };
+    } else if (lower.startsWith('how much') || lower.includes('spend on') || lower.includes('spent on') || lower.endsWith('?')) {
+      const isTotal = lower.includes('total') || lower.includes('everything') || lower.includes('all');
+      const category = isTotal ? null : detectCategory(lower);
+      const total = category ? (ragContext.spendByCategory[category] || 0) : ragContext.thisMonthTotal;
+      replyText = `This month you've spent ₹${Math.round(total)} on ${category || 'all categories'}.`;
+      card = { title: category || 'Monthly Total', subtitle: `₹${Math.round(total)} spent this month`, amount: total, category: category || undefined };
+    } else if (amountMatch) {
+      const amount = parseFloat(amountMatch[1]);
+      const d = new Date();
+      if (/\byesterday\b/i.test(lower)) d.setDate(d.getDate() - 1);
+      const date = d.toISOString().split('T')[0];
+      const atMatch = trimmed.match(/\bat\s+([A-Za-z0-9\s&'.-]+?)(?:\s+(?:yesterday|today))?$/i);
+      const merchant = atMatch
+        ? atMatch[1].trim()
+        : trimmed.replace(amountMatch[0], '').replace(/\b(yesterday|today|add|spent|on|for)\b/gi, '').trim() || 'Quick Expense';
+      const category = detectCategory(trimmed);
+
+      const { data: created, error: expErr } = await supabase
+        .from('expenses')
+        .insert({
+          user_id: userId,
+          amount,
+          category,
+          merchant,
+          date,
+          note: 'Added via Ask Budgie',
+          client_request_id: clientRequestId ? `exp-${clientRequestId}` : null,
+        })
+        .select('*')
+        .single();
+
+      if (expErr) throw expErr;
+      await evaluateBudgetAlert(userId, category, date);
+      replyText = `Logged ₹${Math.round(amount)} at ${merchant}.`;
+      card = {
+        title: `${merchant} · ₹${Math.round(amount)}`,
+        subtitle: `${category} · ${date}`,
+        amount,
+        category,
+        actionLabel: 'View Expense',
+        expenseId: created.id,
+      };
+    }
   }
 
   const { data: replyMessage, error: replyErr } = await supabase

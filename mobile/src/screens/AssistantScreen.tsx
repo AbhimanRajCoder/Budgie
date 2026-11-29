@@ -134,8 +134,11 @@ export function AssistantScreen() {
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: colors.text }]}>Ask Budgie</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            +15 XP per chat quest · Natural language logging
+            Gemini AI · Grounded in your live data
           </Text>
+        </View>
+        <View style={[styles.ragBadge, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
+          <Text style={[styles.ragText, { color: colors.primary }]}>RAG</Text>
         </View>
       </View>
 
@@ -244,6 +247,13 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 18, fontWeight: '800' },
   subtitle: { fontSize: 12, fontWeight: '600' },
+  ragBadge: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: radius.full,
+    borderWidth: 1,
+  },
+  ragText: { fontSize: 10, fontWeight: '900', letterSpacing: 0.8 },
   listContent: { padding: spacing.lg, gap: spacing.md },
   msgRow: { marginBottom: spacing.xs },
   msgRowRight: { alignItems: 'flex-end' },
