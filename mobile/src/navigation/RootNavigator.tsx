@@ -83,7 +83,8 @@ function MainTabNavigator() {
         tabBarStyle: {
           backgroundColor: colors.tabBar,
           borderTopColor: colors.border,
-          borderTopWidth: 2,
+          borderTopWidth: 1,
+          height: 64,
         },
         tabBarIcon: ({ color, size }) => {
           const iconMap: Record<keyof MainTabParamList, keyof typeof Ionicons.glyphMap> = {

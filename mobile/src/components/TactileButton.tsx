@@ -3,6 +3,7 @@ import { Pressable, StyleProp, StyleSheet, Text, ViewStyle } from 'react-native'
 import * as Haptics from 'expo-haptics';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
+import { playSound } from '../utils/sounds';
 
 interface Props {
   label: string;
@@ -21,19 +22,45 @@ export function TactileButton({
   style,
   icon,
 }: Props) {
-  const { colors } = useApp();
+  const { colors, settings } = useApp();
   const [pressed, setPressed] = useState(false);
 
   const palette = {
-    primary: { bg: colors.primary, lip: colors.primaryLip, text: '#FFFFFF', border: colors.primaryLip },
-    secondary: { bg: colors.secondary, lip: colors.secondaryLip, text: '#FFFFFF', border: colors.secondaryLip },
-    gold: { bg: colors.gold, lip: colors.goldLip, text: '#3C3C3C', border: colors.goldLip },
-    danger: { bg: colors.danger, lip: colors.dangerLip, text: '#FFFFFF', border: colors.dangerLip },
-    ghost: { bg: colors.surface, lip: colors.borderStrong, text: colors.secondary, border: colors.border },
+    primary: {
+      bg: colors.surface,
+      border: colors.secondary, // Matiks lavender 1.5px border CTA
+      text: '#FFFFFF',
+      borderWidth: 1.5,
+    },
+    secondary: {
+      bg: colors.primary, // Electric lime fill
+      border: colors.primary,
+      text: '#121212',
+      borderWidth: 1,
+    },
+    gold: {
+      bg: colors.goldSoft,
+      border: colors.gold,
+      text: colors.gold,
+      borderWidth: 1.5,
+    },
+    danger: {
+      bg: colors.dangerSoft,
+      border: colors.danger,
+      text: colors.danger,
+      borderWidth: 1.5,
+    },
+    ghost: {
+      bg: colors.surfaceRecessed,
+      border: colors.borderStrong,
+      text: colors.text,
+      borderWidth: 1,
+    },
   }[variant];
 
   const handlePress = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    playSound('tap', settings.soundEnabled);
     onPress();
   };
 
@@ -46,13 +73,11 @@ export function TactileButton({
       style={[
         styles.button,
         {
-          backgroundColor: palette.bg,
-          borderColor: variant === 'ghost' ? palette.border : palette.lip,
-          borderWidth: variant === 'ghost' ? 2 : 0,
-          borderBottomWidth: pressed ? 2 : 4,
-          borderBottomColor: palette.lip,
-          transform: [{ translateY: pressed ? 2 : 0 }],
-          opacity: disabled ? 0.55 : 1,
+          backgroundColor: pressed ? colors.surfaceElevated : palette.bg,
+          borderColor: palette.border,
+          borderWidth: palette.borderWidth,
+          transform: [{ scale: pressed ? 0.96 : 1 }],
+          opacity: disabled ? 0.5 : 1,
         },
         style,
       ]}
@@ -77,9 +102,9 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   label: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-    letterSpacing: 0.6,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
 });

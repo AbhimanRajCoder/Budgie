@@ -42,12 +42,12 @@ export function LoginScreen({ navigation }: Props) {
         style={styles.container}
       >
         <View style={styles.brand}>
-          <View style={[styles.logoBox, { backgroundColor: colors.primary }]}>
-            <Ionicons name="wallet-outline" size={30} color="#FFFFFF" />
+          <View style={[styles.logoBox, { backgroundColor: '#141414', borderColor: '#2D2D2D' }]}>
+            <Text style={styles.logoGlyph}>o/o</Text>
           </View>
-          <Text style={[styles.title, { color: colors.text }]}>Budgie</Text>
+          <Text style={[styles.title, { color: colors.text }]}>BUDGIE</Text>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-            Personal finance intelligence
+            GAMIFIED PERSONAL FINANCE ARENA
           </Text>
         </View>
 
@@ -125,15 +125,17 @@ const styles = StyleSheet.create({
   container: { flex: 1, justifyContent: 'center', padding: spacing.lg },
   brand: { alignItems: 'center', marginBottom: spacing.xl },
   logoBox: {
-    width: 60,
-    height: 60,
+    width: 64,
+    height: 64,
     borderRadius: radius.lg,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.sm,
   },
-  title: { fontSize: 28, fontWeight: '800' },
-  subtitle: { fontSize: 14, marginTop: 4 },
+  logoGlyph: { color: '#B8FF47', fontSize: 22, fontWeight: '900', letterSpacing: -1 },
+  title: { fontSize: 28, fontWeight: '900', letterSpacing: 1.5 },
+  subtitle: { fontSize: 11, fontWeight: '700', letterSpacing: 1.2, marginTop: 4 },
   card: {
     padding: spacing.lg,
     borderRadius: radius.lg,

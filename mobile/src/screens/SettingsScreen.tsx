@@ -20,6 +20,16 @@ import { TactileButton } from '../components/TactileButton';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
 import { AppSettings, MascotAccessory, RootStackParamList } from '../types';
+import { playSound, SoundEffectName } from '../utils/sounds';
+
+const SOUND_PREVIEW_LIST: { id: SoundEffectName; label: string }[] = [
+  { id: 'tap', label: 'Tap' },
+  { id: 'success', label: 'Save' },
+  { id: 'xp', label: '+XP' },
+  { id: 'levelUp', label: 'Level Up' },
+  { id: 'alert', label: 'Alert' },
+  { id: 'error', label: 'Error' },
+];
 
 const CURRENCIES: AppSettings['currencySymbol'][] = ['₹', '$', '€', '£'];
 
@@ -193,12 +203,28 @@ export function SettingsScreen() {
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
           <View style={styles.row}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>Sound Effects</Text>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>Sound Effects (6 Micro-Sounds)</Text>
             <Switch
               value={settings.soundEnabled}
               onValueChange={(v) => updateSettings({ soundEnabled: v })}
             />
           </View>
+
+          {settings.soundEnabled && (
+            <View style={[styles.currencyRow, { marginTop: spacing.sm }]}>
+              {SOUND_PREVIEW_LIST.map((snd) => (
+                <Pressable
+                  key={snd.id}
+                  onPress={() => playSound(snd.id, true)}
+                  style={[styles.accChip, { backgroundColor: colors.surfaceRecessed, borderColor: colors.border }]}
+                >
+                  <Text style={{ color: colors.primary, fontSize: 11, fontWeight: '800' }}>
+                    ♪ {snd.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          )}
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 

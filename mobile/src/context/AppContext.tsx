@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { AppState, AppStateStatus } from 'react-native';
 import { ApiError, apiRequest, uploadReceiptFile } from '../api/client';
+import { playSound } from '../utils/sounds';
 import {
   CATEGORY_MAP,
   INITIAL_ACHIEVEMENTS,
@@ -51,7 +52,7 @@ const STORAGE_KEYS = {
 
 const DEFAULT_SETTINGS: AppSettings = {
   currencySymbol: '₹',
-  themeMode: 'light',
+  themeMode: 'dark',
   alertsEnabled: true,
   biometricLockEnabled: false,
   soundEnabled: true,
@@ -387,11 +388,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     setGamification((prev) => {
       let bonusXp = 0;
+      let questCompletedNow = false;
       const updatedQuests = prev.quests.map((q) => {
         if (q.id === questId && !q.completed) {
           const nextProg = Math.min(q.progress + 1, q.target);
           const nowDone = nextProg >= q.target;
-          if (nowDone) bonusXp += q.xpReward;
+          if (nowDone) {
+            bonusXp += q.xpReward;
+            questCompletedNow = true;
+          }
           return { ...q, progress: nextProg, completed: nowDone };
         }
         return q;
@@ -399,11 +404,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const nextXp = prev.xp + amount + bonusXp;
       const unlocked = [...prev.unlockedAccessories];
+      let unlockedNew = false;
       for (const lvl of LEVELS) {
         if (nextXp >= lvl.minXp && !unlocked.includes(lvl.accessory)) {
           unlocked.push(lvl.accessory);
+          unlockedNew = true;
         }
       }
+
+      playSound(questCompletedNow || unlockedNew ? 'levelUp' : 'xp', settings.soundEnabled);
 
       const updatedAchievements = prev.achievements.map((a) => {
         if (a.unlocked) return a;
@@ -495,6 +504,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
         read: false,
       });
+      playSound('alert', settings.soundEnabled);
 
       // Only fire an OS notification if the user isn't already viewing that category
       if (currentViewedCategory !== category) {
@@ -678,6 +688,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    playSound('success', settings.soundEnabled);
     if (!existingId) {
       const xpGain = data.receiptUri ? 15 : 10;
       awardXp(xpGain, data.receiptUri ? 'Expense + Receipt' : 'Expense logged', 'quest-log');
@@ -687,6 +698,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   };
 
   const deleteExpense = async (id: string) => {
+    playSound('error', settings.soundEnabled);
     setExpenses((prev) => prev.filter((e) => e.id !== id));
     if (lastViewedExpenseId === id) {
       setLastViewedExpenseIdState(null);

@@ -1,11 +1,13 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
 import { Budget } from '../types';
 import { formatCurrency, getBudgetHealth } from '../utils/finance';
+import { playSound } from '../utils/sounds';
 
 interface Props {
   budget: Budget;
@@ -25,14 +27,14 @@ export function BudgetProgressBar({ budget, spent, onPress }: Props) {
       ? colors.danger
       : health === 'close_to_limit'
       ? colors.gold
-      : colors.primary;
+      : colors.success;
 
   const badgeBg =
     health === 'over_budget'
       ? colors.dangerSoft
       : health === 'close_to_limit'
       ? colors.goldSoft
-      : colors.primarySoft;
+      : colors.successSoft;
 
   const healthLabel =
     health === 'over_budget'
@@ -43,15 +45,18 @@ export function BudgetProgressBar({ budget, spent, onPress }: Props) {
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        if (!onPress) return;
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        playSound('tap', settings.soundEnabled);
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.container,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: pressed && onPress ? colors.surfaceElevated : colors.surface,
           borderColor: colors.border,
-          borderBottomColor: colors.borderStrong,
-          borderBottomWidth: pressed && onPress ? 2 : 4,
-          transform: [{ translateY: pressed && onPress ? 2 : 0 }],
+          transform: [{ scale: pressed && onPress ? 0.98 : 1 }],
         },
       ]}
       accessibilityRole={onPress ? 'button' : 'none'}
@@ -62,37 +67,25 @@ export function BudgetProgressBar({ budget, spent, onPress }: Props) {
     >
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <View
-            style={[
-              styles.iconWrap,
-              { backgroundColor: meta.color, borderBottomColor: meta.lipColor },
-            ]}
-          >
-            <Ionicons name={meta.icon as any} size={17} color="#FFFFFF" />
+          <View style={[styles.iconWrap, { backgroundColor: `${meta.color}22`, borderColor: meta.color }]}>
+            <Ionicons name={meta.icon as any} size={16} color={meta.color} />
           </View>
           <Text style={[styles.label, { color: colors.text }]}>{meta.label}</Text>
         </View>
-        <View style={[styles.badge, { backgroundColor: badgeBg }]}>
-          <Text style={[styles.badgeText, { color: health === 'close_to_limit' ? colors.goldLip : barColor }]}>
-            {healthLabel}
-          </Text>
+        <View style={[styles.badge, { backgroundColor: badgeBg, borderColor: barColor }]}>
+          <Text style={[styles.badgeText, { color: barColor }]}>{healthLabel}</Text>
         </View>
       </View>
 
-      {/* Glossy Duolingo-style Progress Bar */}
-      <View style={[styles.track, { backgroundColor: colors.border }]}>
-        <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: barColor }]}>
-          {ratio > 0.04 && <View style={styles.gloss} />}
-        </View>
+      <View style={[styles.track, { backgroundColor: colors.surfaceRecessed }]}>
+        <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: barColor }]} />
       </View>
 
       <View style={styles.footerRow}>
         <Text style={[styles.amountText, { color: colors.textSecondary }]}>
           {formatCurrency(spent, settings.currencySymbol)} / {formatCurrency(budget.limit, settings.currencySymbol)}
         </Text>
-        <Text style={[styles.pctText, { color: health === 'close_to_limit' ? colors.goldLip : barColor }]}>
-          {pct}%
-        </Text>
+        <Text style={[styles.pctText, { color: barColor }]}>{pct}%</Text>
       </View>
     </Pressable>
   );
@@ -102,8 +95,7 @@ const styles = StyleSheet.create({
   container: {
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1,
     marginBottom: spacing.sm,
   },
   headerRow: {
@@ -118,43 +110,36 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   iconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderBottomWidth: 3,
+    width: 32,
+    height: 32,
+    borderRadius: radius.sm,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
   badge: {
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: 4,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
     borderRadius: radius.full,
+    borderWidth: 1,
   },
   badgeText: {
     fontSize: 10,
     fontWeight: '800',
-    letterSpacing: 0.5,
+    letterSpacing: 0.6,
   },
   track: {
-    height: 16,
+    height: 8,
     borderRadius: radius.full,
     overflow: 'hidden',
   },
   fill: {
     height: '100%',
     borderRadius: radius.full,
-    overflow: 'hidden',
-  },
-  gloss: {
-    height: 4,
-    marginHorizontal: 5,
-    marginTop: 3,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(255,255,255,0.35)',
   },
   footerRow: {
     flexDirection: 'row',

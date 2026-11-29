@@ -1,12 +1,14 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
+import { playSound } from '../utils/sounds';
 
 export function DailyQuestsCard() {
-  const { gamification, colors } = useApp();
+  const { gamification, colors, settings } = useApp();
   const navigation = useNavigation<any>();
   const quests = gamification.quests;
 
@@ -16,27 +18,19 @@ export function DailyQuestsCard() {
   const ratio = totalXp > 0 ? Math.min(earnedXp / totalXp, 1) : 0;
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
-      ]}
-    >
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          <Ionicons name="flash" size={18} color={colors.gold} />
-          <Text style={[styles.title, { color: colors.text }]}>Daily Quests</Text>
+          <Ionicons name="flash" size={16} color={colors.gold} />
+          <Text style={[styles.title, { color: colors.text }]}>TODAY&apos;S CHALLENGES</Text>
         </View>
-        <Text style={[styles.counter, { color: colors.goldLip }]}>
+        <Text style={[styles.counter, { color: colors.primary }]}>
           {completedCount}/{quests.length} · {earnedXp}/{totalXp} XP
         </Text>
       </View>
 
-      {/* Glossy Gold Progress Track */}
-      <View style={[styles.track, { backgroundColor: colors.border }]}>
-        <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: colors.gold }]}>
-          <View style={styles.gloss} />
-        </View>
+      <View style={[styles.track, { backgroundColor: colors.surfaceRecessed }]}>
+        <View style={[styles.fill, { width: `${ratio * 100}%`, backgroundColor: colors.success }]} />
       </View>
 
       <View style={styles.list}>
@@ -50,11 +44,11 @@ export function DailyQuestsCard() {
                 styles.checkBox,
                 {
                   backgroundColor: q.completed ? colors.primary : colors.surface,
-                  borderColor: q.completed ? colors.primaryLip : colors.borderStrong,
+                  borderColor: q.completed ? colors.primary : colors.borderStrong,
                 },
               ]}
             >
-              {q.completed && <Ionicons name="checkmark" size={14} color="#FFFFFF" />}
+              {q.completed && <Ionicons name="checkmark" size={13} color="#121212" />}
             </View>
             <View style={{ flex: 1 }}>
               <Text
@@ -68,20 +62,29 @@ export function DailyQuestsCard() {
               >
                 {q.title}
               </Text>
-              <Text style={[styles.questSub, { color: colors.goldLip }]}>+{q.xpReward} XP</Text>
+              <Text style={[styles.questSub, { color: colors.gold }]}>+{q.xpReward} XP</Text>
             </View>
             {!q.completed && q.actionRoute && (
               <Pressable
                 onPress={() => {
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                  playSound('tap', settings.soundEnabled);
                   if (q.actionRoute === 'AddExpenseModal') {
                     navigation.navigate('AddExpenseModal', {});
                   } else {
                     navigation.navigate(q.actionRoute);
                   }
                 }}
-                style={[styles.goBtn, { backgroundColor: colors.secondary, borderBottomColor: colors.secondaryLip }]}
+                style={({ pressed }) => [
+                  styles.goBtn,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.secondary,
+                    transform: [{ scale: pressed ? 0.95 : 1 }],
+                  },
+                ]}
               >
-                <Text style={styles.goText}>GO</Text>
+                <Text style={[styles.goText, { color: colors.text }]}>GO</Text>
               </Pressable>
             )}
           </View>
@@ -94,9 +97,8 @@ export function DailyQuestsCard() {
 const styles = StyleSheet.create({
   card: {
     padding: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderRadius: radius.lg,
+    borderWidth: 1,
     marginBottom: spacing.md,
   },
   header: {
@@ -106,10 +108,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  title: { fontSize: 16, fontWeight: '800' },
+  title: { fontSize: 11, fontWeight: '800', letterSpacing: 1.1 },
   counter: { fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
   track: {
-    height: 12,
+    height: 6,
     borderRadius: radius.full,
     overflow: 'hidden',
     marginBottom: spacing.md,
@@ -117,14 +119,6 @@ const styles = StyleSheet.create({
   fill: {
     height: '100%',
     borderRadius: radius.full,
-    overflow: 'hidden',
-  },
-  gloss: {
-    height: 4,
-    marginHorizontal: 4,
-    marginTop: 2,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(255,255,255,0.4)',
   },
   list: { gap: spacing.xs + 2 },
   questRow: {
@@ -133,23 +127,23 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.sm + 2,
     borderRadius: radius.sm,
-    borderWidth: 1.5,
+    borderWidth: 1,
   },
   checkBox: {
-    width: 22,
-    height: 22,
-    borderRadius: 7,
-    borderWidth: 2,
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  questTitle: { fontSize: 13, fontWeight: '700' },
-  questSub: { fontSize: 11, fontWeight: '800' },
+  questTitle: { fontSize: 13, fontWeight: '600' },
+  questSub: { fontSize: 11, fontWeight: '800', fontVariant: ['tabular-nums'] },
   goBtn: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radius.sm,
-    borderBottomWidth: 3,
+    borderWidth: 1.5,
   },
-  goText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
+  goText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
 });

@@ -15,7 +15,7 @@ export function XpToast() {
       opacity.setValue(0);
       Animated.parallel([
         Animated.spring(translateY, { toValue: 0, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.timing(opacity, { toValue: 1, duration: 150, useNativeDriver: true }),
       ]).start();
     }
   }, [xpToast, translateY, opacity]);
@@ -25,17 +25,16 @@ export function XpToast() {
   return (
     <Animated.View
       pointerEvents="none"
-      style={[
-        styles.wrap,
-        {
-          transform: [{ translateY }],
-          opacity,
-        },
-      ]}
+      style={[styles.wrap, { transform: [{ translateY }], opacity }]}
     >
-      <View style={[styles.pill, { backgroundColor: colors.gold, borderBottomColor: colors.goldLip }]}>
-        <Ionicons name="sparkles" size={16} color="#3C3C3C" />
-        <Text style={styles.text}>
+      <View
+        style={[
+          styles.pill,
+          { backgroundColor: colors.surfaceRecessed, borderColor: colors.primary },
+        ]}
+      >
+        <Ionicons name="flash" size={15} color={colors.primary} />
+        <Text style={[styles.text, { color: colors.text }]}>
           +{xpToast.amount} XP · {xpToast.label}
         </Text>
       </View>
@@ -46,7 +45,7 @@ export function XpToast() {
 const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    top: 56,
+    top: 54,
     left: 0,
     right: 0,
     alignItems: 'center',
@@ -59,13 +58,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: 10,
     borderRadius: radius.full,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 4,
+    borderWidth: 1.5,
   },
   text: {
-    color: '#3C3C3C',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
+    letterSpacing: 0.4,
+    fontVariant: ['tabular-nums'],
   },
 });

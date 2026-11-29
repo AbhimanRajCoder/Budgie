@@ -1,11 +1,13 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import { Ionicons } from '@expo/vector-icons';
 import { CATEGORY_MAP } from '../data/mockData';
 import { useApp } from '../context/AppContext';
 import { radius, spacing } from '../theme/colors';
 import { Expense } from '../types';
 import { formatCurrency } from '../utils/finance';
+import { playSound } from '../utils/sounds';
 
 interface Props {
   expense: Expense;
@@ -18,27 +20,24 @@ export function ExpenseRow({ expense, onPress }: Props) {
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        playSound('tap', settings.soundEnabled);
+        onPress();
+      }}
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: pressed ? colors.surfaceElevated : colors.surface,
           borderColor: colors.border,
-          borderBottomColor: colors.borderStrong,
-          borderBottomWidth: pressed ? 2 : 3,
-          transform: [{ translateY: pressed ? 1 : 0 }],
+          transform: [{ scale: pressed ? 0.98 : 1 }],
         },
       ]}
       accessibilityRole="button"
       accessibilityLabel={`${expense.merchant}, ${formatCurrency(expense.amount, settings.currencySymbol)}, ${meta.label}`}
     >
-      <View
-        style={[
-          styles.iconBox,
-          { backgroundColor: meta.color, borderBottomColor: meta.lipColor },
-        ]}
-      >
-        <Ionicons name={meta.icon as any} size={20} color="#FFFFFF" />
+      <View style={[styles.iconBox, { backgroundColor: `${meta.color}22`, borderColor: meta.color }]}>
+        <Ionicons name={meta.icon as any} size={18} color={meta.color} />
       </View>
 
       <View style={styles.mid}>
@@ -46,12 +45,10 @@ export function ExpenseRow({ expense, onPress }: Props) {
           <Text style={[styles.merchant, { color: colors.text }]} numberOfLines={1}>
             {expense.merchant}
           </Text>
-          {expense.receiptUri && (
-            <Ionicons name="image" size={14} color={colors.secondary} />
-          )}
+          {expense.receiptUri && <Ionicons name="image" size={14} color={colors.secondary} />}
           {expense.isAnomaly && (
-            <View style={[styles.tag, { backgroundColor: colors.goldSoft }]}>
-              <Text style={[styles.tagText, { color: colors.goldLip }]}>UNUSUAL</Text>
+            <View style={[styles.tag, { backgroundColor: colors.goldSoft, borderColor: colors.gold }]}>
+              <Text style={[styles.tagText, { color: colors.gold }]}>UNUSUAL</Text>
             </View>
           )}
         </View>
@@ -74,7 +71,7 @@ export function ExpenseRow({ expense, onPress }: Props) {
                     ? colors.danger
                     : expense.syncStatus === 'syncing'
                     ? colors.secondary
-                    : colors.orange,
+                    : colors.gold,
               },
             ]}
           >
@@ -94,19 +91,18 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 68,
+    minHeight: 64,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderBottomWidth: 3,
+    borderWidth: 1,
     marginBottom: spacing.sm,
     gap: spacing.md,
   },
   iconBox: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     borderRadius: radius.sm,
-    borderBottomWidth: 3,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -124,18 +120,19 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   tag: {
-    paddingHorizontal: 7,
+    paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: radius.full,
+    borderWidth: 1,
   },
   tagText: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '800',
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
   sub: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '500',
     marginTop: 2,
   },
   right: {
@@ -150,6 +147,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '800',
     marginTop: 2,
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
   },
 });
