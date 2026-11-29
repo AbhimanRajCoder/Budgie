@@ -125,21 +125,17 @@ export function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={[styles.title, { color: colors.text }]}>Settings</Text>
 
-        {/* Player Profile */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
-          ]}
-        >
-          <View style={styles.row}>
-            <View>
-              <Text style={[styles.name, { color: colors.text }]}>{user?.name}</Text>
-              <Text style={[styles.email, { color: colors.textSecondary }]}>{user?.email}</Text>
-            </View>
-            <View style={[styles.lvlPill, { backgroundColor: colors.goldSoft, borderColor: colors.gold }]}>
-              <Text style={[styles.lvlText, { color: colors.goldLip }]}>LV.{levelInfo.level}</Text>
-            </View>
+        {/* Matiks Blush Rank Banner */}
+        <View style={[styles.rankBanner, { backgroundColor: colors.blush, borderColor: colors.border }]}>
+          <View style={styles.rankTextWrap}>
+            <Text style={styles.rankOverline}>PLAYER TIER</Text>
+            <Text style={styles.rankTitle}>{levelInfo.title.toUpperCase()}</Text>
+            <Text style={styles.rankSub}>
+              {user?.name} · {gamification.xp} XP
+            </Text>
+          </View>
+          <View style={styles.lvlPill}>
+            <Text style={styles.lvlText}>LV.{levelInfo.level}</Text>
           </View>
         </View>
 
@@ -189,19 +185,9 @@ export function SettingsScreen() {
         <View
           style={[
             styles.card,
-            { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+            { backgroundColor: colors.surface, borderColor: colors.border },
           ]}
         >
-          <View style={styles.row}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>Dark Theme</Text>
-            <Switch
-              value={settings.themeMode === 'dark'}
-              onValueChange={(v) => updateSettings({ themeMode: v ? 'dark' : 'light' })}
-            />
-          </View>
-
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
-
           <View style={styles.row}>
             <Text style={[styles.rowTitle, { color: colors.text }]}>Sound Effects (6 Micro-Sounds)</Text>
             <Switch
@@ -361,15 +347,26 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
   title: { fontSize: 26, fontWeight: '800', marginBottom: spacing.lg },
-  name: { fontSize: 17, fontWeight: '800' },
-  email: { fontSize: 13, fontWeight: '600', marginTop: 2 },
-  lvlPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: radius.full,
-    borderWidth: 2,
+  rankBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: spacing.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    marginBottom: spacing.md,
   },
-  lvlText: { fontSize: 12, fontWeight: '800' },
+  rankTextWrap: { flex: 1 },
+  rankOverline: { color: '#121212', fontSize: 10, fontWeight: '900', letterSpacing: 1.2 },
+  rankTitle: { color: '#121212', fontSize: 22, fontWeight: '900', letterSpacing: 0.5, marginTop: 2 },
+  rankSub: { color: '#2C2C2C', fontSize: 12, fontWeight: '700', marginTop: 2 },
+  lvlPill: {
+    backgroundColor: '#121212',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+    borderRadius: radius.full,
+  },
+  lvlText: { color: '#B8FF47', fontSize: 12, fontWeight: '900' },
   sectionLabel: {
     fontSize: 11,
     fontWeight: '800',

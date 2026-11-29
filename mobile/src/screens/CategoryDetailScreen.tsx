@@ -186,8 +186,7 @@ const styles = StyleSheet.create({
   chartCard: {
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1,
     marginTop: spacing.xs,
   },
   chartHeader: {

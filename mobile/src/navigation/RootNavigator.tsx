@@ -6,7 +6,6 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   createNavigationContainerRef,
   DarkTheme,
-  DefaultTheme,
   LinkingOptions,
   NavigationContainer,
 } from '@react-navigation/native';
@@ -108,7 +107,7 @@ function MainTabNavigator() {
 }
 
 export function RootNavigator() {
-  const { isHydrated, user, colors, settings } = useApp();
+  const { isHydrated, user, colors } = useApp();
 
   useEffect(() => {
     if (!user) return;
@@ -136,15 +135,26 @@ export function RootNavigator() {
     );
   }
 
-  const navTheme = settings.themeMode === 'dark' ? DarkTheme : DefaultTheme;
+  const navTheme = {
+    ...DarkTheme,
+    colors: {
+      ...DarkTheme.colors,
+      background: colors.background,
+      card: colors.tabBar,
+      border: colors.border,
+      text: colors.text,
+      primary: colors.primary,
+    },
+  };
 
   return (
     <NavigationContainer ref={navigationRef} theme={navTheme} linking={linking}>
       <RootStack.Navigator
         screenOptions={{
-          headerStyle: { backgroundColor: colors.surface },
+          headerStyle: { backgroundColor: colors.background },
           headerTintColor: colors.text,
           headerShadowVisible: false,
+          headerTitleStyle: { fontWeight: '800', fontSize: 17 },
         }}
       >
         {!user ? (

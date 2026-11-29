@@ -48,7 +48,7 @@ function AppShell() {
   if (user && settings.biometricLockEnabled && isLocked) {
     return (
       <SafeAreaView style={[styles.lockSafe, { backgroundColor: colors.background }]}>
-        <StatusBar style={settings.themeMode === 'dark' ? 'light' : 'dark'} />
+        <StatusBar style="light" />
         <View style={styles.lockBox}>
           <BudgieMascot
             size="lg"
@@ -78,7 +78,7 @@ function AppShell() {
 
   return (
     <>
-      <StatusBar style={settings.themeMode === 'dark' ? 'light' : 'dark'} />
+      <StatusBar style="light" />
       <RootNavigator />
       <XpToast />
     </>

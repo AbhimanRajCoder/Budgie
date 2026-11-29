@@ -127,7 +127,6 @@ export interface ExpenseFilters {
 
 export interface AppSettings {
   currencySymbol: '₹' | '$' | '€' | '£';
-  themeMode: 'light' | 'dark';
   alertsEnabled: boolean;
   biometricLockEnabled: boolean;
   soundEnabled: boolean;

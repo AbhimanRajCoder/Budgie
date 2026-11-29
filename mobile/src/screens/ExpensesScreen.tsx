@@ -66,11 +66,11 @@ export function ExpensesScreen() {
         <Text style={[styles.title, { color: colors.text }]}>Expenses</Text>
         <Pressable
           onPress={() => navigation.navigate('AddExpenseModal', {})}
-          style={[styles.addBtn, { backgroundColor: colors.primary }]}
+          style={[styles.addBtn, { backgroundColor: colors.surface, borderColor: colors.secondary }]}
           accessibilityRole="button"
           accessibilityLabel="Add expense"
         >
-          <Ionicons name="add" size={20} color="#FFFFFF" />
+          <Ionicons name="add" size={20} color={colors.primary} />
         </Pressable>
       </View>
 
@@ -109,13 +109,13 @@ export function ExpensesScreen() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.primary : colors.surface,
+                  backgroundColor: active ? colors.surface : colors.surfaceRecessed,
                   borderColor: active ? colors.primary : colors.border,
                 },
               ]}
             >
-              <Text style={[styles.chipText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
-                {dr.label}
+              <Text style={[styles.chipText, { color: active ? colors.primary : colors.textSecondary }]}>
+                {dr.label.toUpperCase()}
               </Text>
             </Pressable>
           );
@@ -134,18 +134,18 @@ export function ExpensesScreen() {
           style={[
             styles.chip,
             {
-              backgroundColor: filters.category === 'all' ? colors.primarySoft : colors.surface,
-              borderColor: filters.category === 'all' ? colors.primary : colors.border,
+              backgroundColor: filters.category === 'all' ? colors.secondarySoft : colors.surfaceRecessed,
+              borderColor: filters.category === 'all' ? colors.secondary : colors.border,
             },
           ]}
         >
           <Text
             style={[
               styles.chipText,
-              { color: filters.category === 'all' ? colors.primary : colors.textSecondary },
+              { color: filters.category === 'all' ? colors.text : colors.textSecondary },
             ]}
           >
-            All Categories
+            ALL CATEGORIES
           </Text>
         </Pressable>
         {CATEGORIES.map((cat) => {
@@ -157,15 +157,15 @@ export function ExpensesScreen() {
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? colors.primarySoft : colors.surface,
-                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? colors.secondarySoft : colors.surfaceRecessed,
+                  borderColor: active ? colors.secondary : colors.border,
                 },
               ]}
             >
               <Text
-                style={[styles.chipText, { color: active ? colors.primary : colors.textSecondary }]}
+                style={[styles.chipText, { color: active ? colors.text : colors.textSecondary }]}
               >
-                {cat.label}
+                {cat.label.toUpperCase()}
               </Text>
             </Pressable>
           );
@@ -236,13 +236,14 @@ const styles = StyleSheet.create({
   },
   title: { fontSize: 26, fontWeight: '800' },
   addBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: radius.full,
+    width: 40,
+    height: 40,
+    borderRadius: radius.sm,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchWrap: { paddingHorizontal: spacing.lg, marginBottom: spacing.sm },
+  searchWrap: { paddingHorizontal: spacing.lg, marginBottom: spacing.sm + 2 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -250,18 +251,18 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.md,
     paddingHorizontal: spacing.md,
-    height: 44,
+    height: 46,
   },
-  searchInput: { flex: 1, fontSize: 15 },
-  chipsScroll: { maxHeight: 40, marginBottom: spacing.xs },
-  chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.xs, alignItems: 'center' },
+  searchInput: { flex: 1, fontSize: 14, fontWeight: '600' },
+  chipsScroll: { maxHeight: 42, marginBottom: spacing.xs + 2 },
+  chipsRow: { paddingHorizontal: spacing.lg, gap: spacing.sm, alignItems: 'center' },
   chip: {
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: radius.full,
     borderWidth: 1,
   },
-  chipText: { fontSize: 12, fontWeight: '600' },
+  chipText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   listContent: { padding: spacing.lg, paddingBottom: spacing.xxl },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.xl },
   emptyBox: {

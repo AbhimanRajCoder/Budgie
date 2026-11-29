@@ -312,13 +312,13 @@ export function AddExpenseModal({ route, navigation }: Props) {
             styles.saveBtn,
             {
               backgroundColor: colors.primary,
-              borderBottomWidth: pressed ? 2 : 4,
-              borderBottomColor: colors.primaryLip,
-              transform: [{ translateY: pressed ? 2 : 0 }],
+              transform: [{ scale: pressed ? 0.96 : 1 }],
             },
           ]}
         >
-          <Text style={styles.saveText}>{existing ? 'Update Expense' : 'Save Expense'}</Text>
+          <Text style={[styles.saveText, { color: '#121212' }]}>
+            {existing ? 'UPDATE EXPENSE' : 'SAVE EXPENSE'}
+          </Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

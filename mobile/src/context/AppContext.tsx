@@ -16,7 +16,7 @@ import {
   LEVELS,
   MOCK_USER,
 } from '../data/mockData';
-import { darkColors, lightColors, ThemeColors } from '../theme/colors';
+import { darkColors, ThemeColors } from '../theme/colors';
 import {
   AppSettings,
   Budget,
@@ -52,7 +52,6 @@ const STORAGE_KEYS = {
 
 const DEFAULT_SETTINGS: AppSettings = {
   currencySymbol: '₹',
-  themeMode: 'dark',
   alertsEnabled: true,
   biometricLockEnabled: false,
   soundEnabled: true,
@@ -165,10 +164,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [gamification, setGamification] = useState<GamificationState>(DEFAULT_GAMIFICATION);
   const [xpToast, setXpToast] = useState<{ amount: number; label: string } | null>(null);
 
-  const colors = useMemo(
-    () => (settings.themeMode === 'dark' ? darkColors : lightColors),
-    [settings.themeMode],
-  );
+  const colors = darkColors;
 
   // Hydrate persisted state from AsyncStorage on launch (C1, C3)
   useEffect(() => {

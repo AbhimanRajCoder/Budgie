@@ -80,10 +80,10 @@ export function BudgieMascot({ mood = 'happy', accessory = 'none', message, size
     <View
       style={[
         styles.row,
-        { backgroundColor: colors.surface, borderColor: colors.border, borderBottomColor: colors.borderStrong },
+        { backgroundColor: colors.surfaceRecessed, borderColor: colors.border },
       ]}
     >
-      <View style={[styles.avatar, { width: dim, height: dim, backgroundColor: bg, borderBottomColor: lip }]}>
+      <View style={[styles.avatar, { width: dim, height: dim, backgroundColor: bg, borderColor: lip }]}>
         <Text style={[styles.eyes, { fontSize: size === 'lg' ? 16 : 13 }]}>{eyeChar}</Text>
         <View style={[styles.beak, { backgroundColor: colors.gold }]} />
         {accessoryIcon && (
@@ -93,7 +93,7 @@ export function BudgieMascot({ mood = 'happy', accessory = 'none', message, size
         )}
       </View>
       <View style={styles.bubble}>
-        <Text style={[styles.name, { color: colors.textSecondary }]}>BUDGIE</Text>
+        <Text style={[styles.name, { color: colors.primary }]}>BUDGIE</Text>
         <Text style={[styles.speech, { color: colors.text }]}>{speech}</Text>
       </View>
     </View>
@@ -107,15 +107,12 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     padding: spacing.md,
     borderRadius: radius.md,
-    borderWidth: 2,
-    borderBottomWidth: 4,
+    borderWidth: 1,
     marginBottom: spacing.md,
   },
   avatar: {
     borderRadius: radius.full,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    borderBottomWidth: 4,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
