@@ -197,13 +197,17 @@ async function evaluateBudgetAlert(userId, category, expenseDate) {
 
   if (!budget || Number(budget.limit_amount) <= 0) return;
 
+  const [y, m] = monthKey.split('-').map(Number);
+  const lastDay = new Date(y, m, 0).getDate();
+  const endDate = `${monthKey}-${String(lastDay).padStart(2, '0')}`;
+
   const { data: monthExpenses } = await supabase
     .from('expenses')
     .select('amount')
     .eq('user_id', userId)
     .eq('category', category)
     .gte('date', `${monthKey}-01`)
-    .lte('date', `${monthKey}-31`);
+    .lte('date', endDate);
 
   const spent = (monthExpenses || []).reduce((s, r) => s + Number(r.amount), 0);
   const limit = Number(budget.limit_amount);
@@ -453,6 +457,153 @@ app.get('/api/alerts/missed', authMiddleware, async (req, res) => {
 
   if (error) throw error;
   return res.json({ alerts: data || [] });
+});
+
+// ---------------------------------------------------------------------------
+// Ask Budgie Assistant (Supabase-backed, idempotent)
+// ---------------------------------------------------------------------------
+function detectCategory(text) {
+  const lower = text.toLowerCase();
+  if (/coffee|starbucks|food|lunch|dinner|breakfast|swiggy|zomato|grocer|cafe|snack|pizza|burger/.test(lower)) return 'food';
+  if (/uber|ola|metro|bus|train|auto|cab|fuel|petrol|transport/.test(lower)) return 'transport';
+  if (/shop|amazon|flipkart|uniqlo|zara|clothes|shoes|myntra/.test(lower)) return 'shopping';
+  if (/bill|rent|electric|internet|wifi|airtel|jio|recharge|water|gas/.test(lower)) return 'bills';
+  if (/movie|netflix|spotify|pvr|game|concert|entertainment/.test(lower)) return 'entertainment';
+  if (/doctor|pharmacy|medicine|gym|cult|health|hospital/.test(lower)) return 'health';
+  if (/course|udemy|book|tuition|school|college|education/.test(lower)) return 'education';
+  if (/flight|hotel|indigo|airbnb|trip|travel|vacation/.test(lower)) return 'travel';
+  return 'other';
+}
+
+app.get('/api/assistant/messages', authMiddleware, async (req, res) => {
+  const { data, error } = await supabase
+    .from('chat_messages')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  return res.json({ messages: data || [] });
+});
+
+app.post('/api/assistant/message', authMiddleware, async (req, res) => {
+  const { text, clientRequestId } = req.body || {};
+  if (!text?.trim()) {
+    return res.status(400).json({ error: 'Message text is required.' });
+  }
+
+  const userId = req.user.id;
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+
+  // Save user message idempotently
+  const { data: existingMsg } = clientRequestId
+    ? await supabase
+        .from('chat_messages')
+        .select('*')
+        .eq('user_id', userId)
+        .eq('client_request_id', clientRequestId)
+        .maybeSingle()
+    : { data: null };
+
+  if (existingMsg) {
+    return res.json({ deduplicated: true, userMessage: existingMsg });
+  }
+
+  const { data: userMessage, error: userMsgErr } = await supabase
+    .from('chat_messages')
+    .insert({
+      user_id: userId,
+      sender: 'user',
+      text: trimmed,
+      status: 'delivered',
+      client_request_id: clientRequestId || null,
+    })
+    .select('*')
+    .single();
+
+  if (userMsgErr) throw userMsgErr;
+
+  let replyText =
+    'I can help log expenses ("coffee 120 at Starbucks"), answer spending questions ("How much did I spend on food?"), or update budgets ("Set food budget 6000").';
+  let card = null;
+
+  const budgetMatch = lower.match(/set\s+([a-z\s&]+?)\s+budget\s+(?:to\s+)?₹?(\d+(?:\.\d+)?)/i);
+  const amountMatch = trimmed.match(/₹?\s*(\d+(?:\.\d+)?)/);
+
+  if (budgetMatch) {
+    const category = detectCategory(budgetMatch[1]);
+    const limit = parseFloat(budgetMatch[2]);
+    await supabase
+      .from('budgets')
+      .upsert(
+        { user_id: userId, category, limit_amount: limit, warning_threshold: 80, updated_at: new Date().toISOString() },
+        { onConflict: 'user_id,category' },
+      );
+    replyText = `Updated your monthly ${category} budget to ₹${Math.round(limit)}.`;
+    card = { title: `${category} Budget`, subtitle: `New monthly limit: ₹${Math.round(limit)}`, amount: limit, category, actionLabel: 'View Category' };
+  } else if (lower.startsWith('how much') || lower.includes('spend on') || lower.includes('spent on') || lower.endsWith('?')) {
+    const isTotal = lower.includes('total') || lower.includes('everything') || lower.includes('all');
+    const category = isTotal ? null : detectCategory(lower);
+    const ym = new Date().toISOString().slice(0, 7);
+    let query = supabase.from('expenses').select('amount').eq('user_id', userId).gte('date', `${ym}-01`);
+    if (category) query = query.eq('category', category);
+    const { data: rows } = await query;
+    const total = (rows || []).reduce((s, r) => s + Number(r.amount), 0);
+    replyText = `This month you've spent ₹${Math.round(total)} on ${category || 'all categories'}.`;
+    card = { title: category || 'Monthly Total', subtitle: `₹${Math.round(total)} spent this month`, amount: total, category: category || undefined };
+  } else if (amountMatch) {
+    const amount = parseFloat(amountMatch[1]);
+    const d = new Date();
+    if (/\byesterday\b/i.test(lower)) d.setDate(d.getDate() - 1);
+    const date = d.toISOString().split('T')[0];
+    const atMatch = trimmed.match(/\bat\s+([A-Za-z0-9\s&'.-]+?)(?:\s+(?:yesterday|today))?$/i);
+    const merchant = atMatch
+      ? atMatch[1].trim()
+      : trimmed.replace(amountMatch[0], '').replace(/\b(yesterday|today|add|spent|on|for)\b/gi, '').trim() || 'Quick Expense';
+    const category = detectCategory(trimmed);
+
+    const { data: created, error: expErr } = await supabase
+      .from('expenses')
+      .insert({
+        user_id: userId,
+        amount,
+        category,
+        merchant,
+        date,
+        note: 'Added via Ask Budgie',
+        client_request_id: clientRequestId ? `exp-${clientRequestId}` : null,
+      })
+      .select('*')
+      .single();
+
+    if (expErr) throw expErr;
+    await evaluateBudgetAlert(userId, category, date);
+    replyText = `Logged ₹${Math.round(amount)} at ${merchant}.`;
+    card = {
+      title: `${merchant} · ₹${Math.round(amount)}`,
+      subtitle: `${category} · ${date}`,
+      amount,
+      category,
+      actionLabel: 'View Expense',
+      expenseId: created.id,
+    };
+  }
+
+  const { data: replyMessage, error: replyErr } = await supabase
+    .from('chat_messages')
+    .insert({
+      user_id: userId,
+      sender: 'assistant',
+      text: replyText,
+      status: 'delivered',
+      card,
+    })
+    .select('*')
+    .single();
+
+  if (replyErr) throw replyErr;
+  return res.status(201).json({ userMessage, replyMessage });
 });
 
 // Express 5 global error handler
