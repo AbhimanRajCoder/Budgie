@@ -1,8 +1,15 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { Ionicons } from '@expo/vector-icons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { DarkTheme, DefaultTheme, LinkingOptions, NavigationContainer } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  DarkTheme,
+  DefaultTheme,
+  LinkingOptions,
+  NavigationContainer,
+} from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { useApp } from '../context/AppContext';
 import { AddExpenseModal } from '../screens/AddExpenseModal';
@@ -17,7 +24,19 @@ import { ReceiptPreviewModal } from '../screens/ReceiptPreviewModal';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { LoginScreen } from '../screens/auth/LoginScreen';
 import { SignupScreen } from '../screens/auth/SignupScreen';
-import { AuthStackParamList, MainTabParamList, RootStackParamList } from '../types';
+import { AuthStackParamList, CategoryId, MainTabParamList, RootStackParamList } from '../types';
+
+export const navigationRef = createNavigationContainerRef<RootStackParamList>();
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldShowBanner: true,
+    shouldShowList: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false,
+  }),
+});
 
 const AuthStack = createNativeStackNavigator<AuthStackParamList>();
 const Tab = createBottomTabNavigator<MainTabParamList>();
@@ -90,6 +109,24 @@ function MainTabNavigator() {
 export function RootNavigator() {
   const { isHydrated, user, colors, settings } = useApp();
 
+  useEffect(() => {
+    if (!user) return;
+
+    const handleResponse = (response: Notifications.NotificationResponse | null) => {
+      const catId = response?.notification.request.content.data?.categoryId as CategoryId | undefined;
+      if (catId && navigationRef.isReady()) {
+        navigationRef.navigate('CategoryDetail', { categoryId: catId });
+      }
+    };
+
+    // Cold-start tap handling
+    Notifications.getLastNotificationResponseAsync().then(handleResponse).catch(() => {});
+
+    // Background/foreground tap handling
+    const sub = Notifications.addNotificationResponseReceivedListener(handleResponse);
+    return () => sub.remove();
+  }, [user]);
+
   if (!isHydrated) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: colors.background }}>
@@ -101,7 +138,7 @@ export function RootNavigator() {
   const navTheme = settings.themeMode === 'dark' ? DarkTheme : DefaultTheme;
 
   return (
-    <NavigationContainer theme={navTheme} linking={linking}>
+    <NavigationContainer ref={navigationRef} theme={navTheme} linking={linking}>
       <RootStack.Navigator
         screenOptions={{
           headerStyle: { backgroundColor: colors.surface },

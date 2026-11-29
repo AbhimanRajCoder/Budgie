@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
 import * as Haptics from 'expo-haptics';
+import * as Notifications from 'expo-notifications';
 import { AppState, AppStateStatus } from 'react-native';
 import {
   CATEGORY_MAP,
@@ -374,8 +375,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         createdAt: new Date().toISOString(),
         read: false,
       });
+
+      // Only fire an OS notification if the user isn't already viewing that category
+      if (currentViewedCategory !== category) {
+        Notifications.scheduleNotificationAsync({
+          content: {
+            title,
+            body,
+            data: { categoryId: category },
+          },
+          trigger: null,
+        }).catch(() => {});
+      }
     },
-    [budgets, settings.alertsEnabled, settings.currencySymbol],
+    [budgets, settings.alertsEnabled, settings.currencySymbol, currentViewedCategory],
   );
 
   const login = async (email: string, password: string) => {
