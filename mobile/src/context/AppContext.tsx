@@ -510,6 +510,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         [STORAGE_KEYS.USER, JSON.stringify(res.user)],
         [STORAGE_KEYS.TOKEN, res.token],
       ]);
+      await syncFromServer(res.token);
       return { ok: true };
     } catch (err) {
       if (err instanceof ApiError) {
@@ -545,6 +546,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         [STORAGE_KEYS.USER, JSON.stringify(res.user)],
         [STORAGE_KEYS.TOKEN, res.token],
       ]);
+      await syncFromServer(res.token);
       return { ok: true };
     } catch (err) {
       if (err instanceof ApiError) {
@@ -567,10 +569,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await AsyncStorage.multiRemove([STORAGE_KEYS.USER, STORAGE_KEYS.TOKEN]);
   };
 
-  const refreshData = async () => {
+  const syncFromServer = useCallback(async (tokenToUse: string) => {
+    if (!tokenToUse || tokenToUse === 'local-mock-token') return;
     setIsLoadingData(true);
     setDataError(null);
-    await new Promise((r) => setTimeout(r, 500));
+    try {
+      const [expRes, budRes] = await Promise.all([
+        apiRequest<{ expenses: Expense[] }>('/api/expenses', {}, tokenToUse),
+        apiRequest<{ budgets: Budget[] }>('/api/budgets', {}, tokenToUse),
+      ]);
+      setExpenses(expRes.expenses);
+      setBudgets(budRes.budgets);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        setUser(null);
+        setAuthToken(null);
+        await AsyncStorage.multiRemove([STORAGE_KEYS.USER, STORAGE_KEYS.TOKEN]);
+      } else {
+        setDataError('Could not refresh data from server. Showing saved data.');
+      }
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, []);
+
+  const refreshData = async () => {
+    if (authToken && authToken !== 'local-mock-token' && !isOffline) {
+      await syncFromServer(authToken);
+      return;
+    }
+    setIsLoadingData(true);
+    setDataError(null);
+    await new Promise((r) => setTimeout(r, 400));
     setIsLoadingData(false);
   };
 
@@ -606,7 +636,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return updatedList;
     });
 
-    if (isOffline) {
+    if (isOffline || (authToken && authToken !== 'local-mock-token')) {
       setPendingQueue((prev) => [
         ...prev,
         {
@@ -615,7 +645,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           payload: nextExpense as unknown as Record<string, unknown>,
           clientRequestId,
           attempts: 0,
-          nextRetryAt: Date.now() + 2000,
+          nextRetryAt: Date.now() + 500,
           status: 'pending',
           createdAt: now,
         },

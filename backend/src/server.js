@@ -1,10 +1,10 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import multer from 'multer';
-import path from 'node:path';
-import { DEFAULT_BUDGETS, readDb, UPLOADS_DIR, writeDb } from './store.js';
+import { DEFAULT_BUDGET_CATEGORIES, RECEIPTS_BUCKET, supabase } from './supabase.js';
 
 const PORT = process.env.PORT || 4000;
 const JWT_SECRET = process.env.JWT_SECRET || 'budgie-dev-secret-change-in-prod';
@@ -12,16 +12,12 @@ const JWT_SECRET = process.env.JWT_SECRET || 'budgie-dev-secret-change-in-prod';
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
-app.use('/uploads', express.static(UPLOADS_DIR));
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOADS_DIR),
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname || '.jpg') || '.jpg';
-    cb(null, `receipt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}${ext}`);
-  },
+// Memory storage so receipts stream directly into Supabase Storage
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 8 * 1024 * 1024 },
 });
-const upload = multer({ storage });
 
 // Active SSE clients keyed by userId
 const sseClients = new Map();
@@ -35,6 +31,33 @@ function broadcastToUser(userId, event, data) {
   }
 }
 
+function mapExpense(row) {
+  return {
+    id: row.id,
+    amount: Number(row.amount),
+    category: row.category,
+    merchant: row.merchant,
+    date: row.date,
+    note: row.note || undefined,
+    receiptUri: row.receipt_url || undefined,
+    receiptStatus: row.receipt_status || 'none',
+    syncStatus: 'synced',
+    isRecurring: Boolean(row.is_recurring),
+    isAnomaly: Boolean(row.is_anomaly),
+    clientRequestId: row.client_request_id || undefined,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapBudget(row) {
+  return {
+    category: row.category,
+    limit: Number(row.limit_amount),
+    warningThreshold: Number(row.warning_threshold),
+  };
+}
+
 function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
@@ -42,41 +65,62 @@ function authMiddleware(req, res, next) {
     return res.status(401).json({ error: 'Session missing or expired. Please log in again.' });
   }
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
-    req.user = decoded;
+    req.user = jwt.verify(token, JWT_SECRET);
     return next();
   } catch {
     return res.status(401).json({ error: 'Session expired. Please log in again.' });
   }
 }
 
-app.get('/health', (_req, res) => {
-  res.json({ ok: true, service: 'budgie-express-5' });
+app.get('/health', async (_req, res) => {
+  const { error } = await supabase.from('users').select('id').limit(1);
+  if (error) {
+    return res.status(500).json({ ok: false, error: error.message });
+  }
+  return res.json({ ok: true, service: 'budgie-express-5-supabase' });
 });
 
-// Auth routes
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
 app.post('/api/auth/signup', async (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name?.trim() || !email?.includes('@') || !password || password.length < 6) {
     return res.status(400).json({ error: 'Provide a valid name, email, and 6+ character password.' });
   }
 
-  const db = readDb();
   const normalizedEmail = email.trim().toLowerCase();
-  if (db.users.some((u) => u.email === normalizedEmail)) {
+  const { data: existing } = await supabase
+    .from('users')
+    .select('id')
+    .eq('email', normalizedEmail)
+    .maybeSingle();
+
+  if (existing) {
     return res.status(409).json({ error: 'An account with this email already exists.' });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  const user = { id: `user-${Date.now()}`, name: name.trim(), email: normalizedEmail, passwordHash };
-  db.users.push(user);
-  db.expensesByUser[user.id] = [];
-  db.budgetsByUser[user.id] = structuredClone(DEFAULT_BUDGETS);
-  db.alertsByUser[user.id] = [];
-  writeDb(db);
+  const { data: user, error: insertError } = await supabase
+    .from('users')
+    .insert({ name: name.trim(), email: normalizedEmail, password_hash: passwordHash })
+    .select('id, name, email')
+    .single();
 
-  const token = jwt.sign({ id: user.id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '7d' });
-  return res.status(201).json({ token, user: { id: user.id, name: user.name, email: user.email } });
+  if (insertError) throw insertError;
+
+  // Initialize default category budgets for the new user
+  const budgetRows = DEFAULT_BUDGET_CATEGORIES.map((b) => ({
+    user_id: user.id,
+    ...b,
+  }));
+  const { error: budgetError } = await supabase.from('budgets').insert(budgetRows);
+  if (budgetError) throw budgetError;
+
+  const token = jwt.sign({ id: user.id, email: user.email, name: user.name }, JWT_SECRET, {
+    expiresIn: '7d',
+  });
+  return res.status(201).json({ token, user });
 });
 
 app.post('/api/auth/login', async (req, res) => {
@@ -85,23 +129,32 @@ app.post('/api/auth/login', async (req, res) => {
     return res.status(400).json({ error: 'Email and password are required.' });
   }
 
-  const db = readDb();
   const normalizedEmail = email.trim().toLowerCase();
-  const user = db.users.find((u) => u.email === normalizedEmail);
+  const { data: user, error } = await supabase
+    .from('users')
+    .select('id, name, email, password_hash')
+    .eq('email', normalizedEmail)
+    .maybeSingle();
+
+  if (error) throw error;
   if (!user) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
   }
 
-  const valid = await bcrypt.compare(password, user.passwordHash);
+  const valid = await bcrypt.compare(password, user.password_hash);
   if (!valid) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
   }
 
-  const token = jwt.sign({ id: user.id, email: user.email, name: user.name }, JWT_SECRET, { expiresIn: '7d' });
+  const token = jwt.sign({ id: user.id, email: user.email, name: user.name }, JWT_SECRET, {
+    expiresIn: '7d',
+  });
   return res.json({ token, user: { id: user.id, name: user.name, email: user.email } });
 });
 
-// Live SSE stream
+// ---------------------------------------------------------------------------
+// Live SSE Stream
+// ---------------------------------------------------------------------------
 app.get('/api/events', authMiddleware, (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -118,161 +171,296 @@ app.get('/api/events', authMiddleware, (req, res) => {
   });
 });
 
+// ---------------------------------------------------------------------------
 // Expenses
-app.get('/api/expenses', authMiddleware, (req, res) => {
-  const db = readDb();
-  const list = db.expensesByUser[req.user.id] || [];
-  return res.json({ expenses: list });
+// ---------------------------------------------------------------------------
+app.get('/api/expenses', authMiddleware, async (req, res) => {
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('date', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) throw error;
+  return res.json({ expenses: (data || []).map(mapExpense) });
 });
 
-app.post('/api/expenses', authMiddleware, (req, res) => {
-  const { amount, category, merchant, date, note, receiptUri, clientRequestId } = req.body || {};
+async function evaluateBudgetAlert(userId, category, expenseDate) {
+  const monthKey = expenseDate.slice(0, 7);
+  const { data: budget } = await supabase
+    .from('budgets')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('category', category)
+    .maybeSingle();
+
+  if (!budget || Number(budget.limit_amount) <= 0) return;
+
+  const { data: monthExpenses } = await supabase
+    .from('expenses')
+    .select('amount')
+    .eq('user_id', userId)
+    .eq('category', category)
+    .gte('date', `${monthKey}-01`)
+    .lte('date', `${monthKey}-31`);
+
+  const spent = (monthExpenses || []).reduce((s, r) => s + Number(r.amount), 0);
+  const limit = Number(budget.limit_amount);
+  const pct = (spent / limit) * 100;
+
+  if (pct < budget.warning_threshold) return;
+
+  const type = pct >= 100 ? 'budget_exceeded' : 'budget_warning';
+  const title =
+    type === 'budget_exceeded'
+      ? `${category} budget exceeded`
+      : `${category} budget at ${budget.warning_threshold}%+`;
+  const body = `Spent ${Math.round(spent)} of ${limit}.`;
+
+  // Unique constraint (user_id, month_key, category, type) guarantees once per month
+  const { data: insertedAlert, error: alertErr } = await supabase
+    .from('alerts')
+    .insert({
+      user_id: userId,
+      title,
+      body,
+      category,
+      type,
+      month_key: monthKey,
+    })
+    .select('*')
+    .maybeSingle();
+
+  if (!alertErr && insertedAlert) {
+    broadcastToUser(userId, 'alert', insertedAlert);
+  }
+}
+
+app.post('/api/expenses', authMiddleware, async (req, res) => {
+  const { amount, category, merchant, date, note, receiptUri, clientRequestId, isRecurring } = req.body || {};
   if (typeof amount !== 'number' || amount <= 0 || !merchant?.trim() || !category) {
-    return res.status(400).json({ error: 'Invalid expense: positive amount, category, and merchant are required.' });
+    return res.status(400).json({
+      error: 'Invalid expense: positive amount, category, and merchant are required.',
+    });
   }
 
-  const db = readDb();
   const userId = req.user.id;
-  if (!db.expensesByUser[userId]) db.expensesByUser[userId] = [];
 
-  // Idempotency check prevents duplicate records on retry
+  // Idempotency check
   if (clientRequestId) {
-    const existing = db.expensesByUser[userId].find((e) => e.clientRequestId === clientRequestId);
+    const { data: existing } = await supabase
+      .from('expenses')
+      .select('*')
+      .eq('user_id', userId)
+      .eq('client_request_id', clientRequestId)
+      .maybeSingle();
+
     if (existing) {
-      return res.json({ expense: existing, deduplicated: true });
+      return res.json({ expense: mapExpense(existing), deduplicated: true });
     }
   }
 
-  const now = new Date().toISOString();
-  const expense = {
-    id: `exp-${Date.now()}`,
-    amount,
-    category,
-    merchant: merchant.trim(),
-    date: date || now.split('T')[0],
-    note: note || undefined,
-    receiptUri: receiptUri || undefined,
-    receiptStatus: receiptUri ? 'saved' : 'none',
-    syncStatus: 'synced',
-    clientRequestId,
-    createdAt: now,
-    updatedAt: now,
-  };
+  // Real anomaly detection against user's category history
+  const { data: history } = await supabase
+    .from('expenses')
+    .select('amount')
+    .eq('user_id', userId)
+    .eq('category', category);
 
-  db.expensesByUser[userId].unshift(expense);
-
-  // Check budget threshold and emit live alert
-  const budgets = db.budgetsByUser[userId] || DEFAULT_BUDGETS;
-  const budget = budgets.find((b) => b.category === category);
-  if (budget && budget.limit > 0) {
-    const ym = expense.date.slice(0, 7);
-    const catSpent = db.expensesByUser[userId]
-      .filter((e) => e.category === category && e.date.startsWith(ym))
-      .reduce((sum, e) => sum + e.amount, 0);
-    const pct = (catSpent / budget.limit) * 100;
-    if (pct >= budget.warningThreshold) {
-      const alertType = pct >= 100 ? 'budget_exceeded' : 'budget_warning';
-      const alert = {
-        id: `alert-${Date.now()}`,
-        title: pct >= 100 ? `${category} budget exceeded` : `${category} budget at ${budget.warningThreshold}%+`,
-        body: `Spent ${Math.round(catSpent)} of ${budget.limit}.`,
-        category,
-        type: alertType,
-        createdAt: now,
-        read: false,
-      };
-      if (!db.alertsByUser[userId]) db.alertsByUser[userId] = [];
-      db.alertsByUser[userId].push(alert);
-      broadcastToUser(userId, 'alert', alert);
-    }
+  let isAnomaly = false;
+  if (history && history.length >= 2) {
+    const avg = history.reduce((s, r) => s + Number(r.amount), 0) / history.length;
+    isAnomaly = amount > avg * 2.2 && amount > 1000;
   }
 
-  writeDb(db);
-  broadcastToUser(userId, 'expense_created', expense);
-  return res.status(201).json({ expense });
+  const expenseDate = date || new Date().toISOString().split('T')[0];
+
+  const { data: created, error } = await supabase
+    .from('expenses')
+    .insert({
+      user_id: userId,
+      amount,
+      category,
+      merchant: merchant.trim(),
+      date: expenseDate,
+      note: note || null,
+      receipt_url: receiptUri || null,
+      receipt_status: receiptUri ? 'saved' : 'none',
+      is_recurring: Boolean(isRecurring),
+      is_anomaly: isAnomaly,
+      client_request_id: clientRequestId || null,
+    })
+    .select('*')
+    .single();
+
+  if (error) throw error;
+
+  await evaluateBudgetAlert(userId, category, expenseDate);
+
+  const mapped = mapExpense(created);
+  broadcastToUser(userId, 'expense_created', mapped);
+  return res.status(201).json({ expense: mapped });
 });
 
-app.put('/api/expenses/:id', authMiddleware, (req, res) => {
+app.put('/api/expenses/:id', authMiddleware, async (req, res) => {
   const { id } = req.params;
   const { amount, category, merchant, date, note, receiptUri } = req.body || {};
   if (typeof amount !== 'number' || amount <= 0 || !merchant?.trim() || !category) {
     return res.status(400).json({ error: 'Invalid expense update payload.' });
   }
 
-  const db = readDb();
-  const list = db.expensesByUser[req.user.id] || [];
-  const idx = list.findIndex((e) => e.id === id);
-  if (idx === -1) return res.status(404).json({ error: 'Expense not found.' });
+  const { data: updated, error } = await supabase
+    .from('expenses')
+    .update({
+      amount,
+      category,
+      merchant: merchant.trim(),
+      date: date || new Date().toISOString().split('T')[0],
+      note: note || null,
+      receipt_url: receiptUri || null,
+      receipt_status: receiptUri ? 'saved' : 'none',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .eq('user_id', req.user.id)
+    .select('*')
+    .maybeSingle();
 
-  const updated = {
-    ...list[idx],
-    amount,
-    category,
-    merchant: merchant.trim(),
-    date: date || list[idx].date,
-    note,
-    receiptUri,
-    receiptStatus: receiptUri ? 'saved' : 'none',
-    syncStatus: 'synced',
-    updatedAt: new Date().toISOString(),
-  };
-  list[idx] = updated;
-  writeDb(db);
-  return res.json({ expense: updated });
+  if (error) throw error;
+  if (!updated) return res.status(404).json({ error: 'Expense not found.' });
+  return res.json({ expense: mapExpense(updated) });
 });
 
-app.delete('/api/expenses/:id', authMiddleware, (req, res) => {
+app.delete('/api/expenses/:id', authMiddleware, async (req, res) => {
   const { id } = req.params;
-  const db = readDb();
-  const list = db.expensesByUser[req.user.id] || [];
-  db.expensesByUser[req.user.id] = list.filter((e) => e.id !== id);
-  writeDb(db);
+  const { error } = await supabase
+    .from('expenses')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', req.user.id);
+
+  if (error) throw error;
   return res.json({ ok: true });
 });
 
-// Receipt upload
-app.post('/api/receipts', authMiddleware, upload.single('receipt'), (req, res) => {
+// ---------------------------------------------------------------------------
+// Receipts (Supabase Storage)
+// ---------------------------------------------------------------------------
+app.post('/api/receipts', authMiddleware, upload.single('receipt'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: 'No receipt file provided.' });
   }
-  const url = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
-  return res.status(201).json({ url });
+
+  const ext = (req.file.originalname?.split('.').pop() || 'jpg').toLowerCase();
+  const filePath = `${req.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from(RECEIPTS_BUCKET)
+    .upload(filePath, req.file.buffer, {
+      contentType: req.file.mimetype || 'image/jpeg',
+      upsert: false,
+    });
+
+  if (uploadErr) throw uploadErr;
+
+  const { data } = supabase.storage.from(RECEIPTS_BUCKET).getPublicUrl(filePath);
+  return res.status(201).json({ url: data.publicUrl });
 });
 
+// ---------------------------------------------------------------------------
 // Budgets
-app.get('/api/budgets', authMiddleware, (req, res) => {
-  const db = readDb();
-  const budgets = db.budgetsByUser[req.user.id] || DEFAULT_BUDGETS;
-  return res.json({ budgets });
+// ---------------------------------------------------------------------------
+app.get('/api/budgets', authMiddleware, async (req, res) => {
+  const { data, error } = await supabase
+    .from('budgets')
+    .select('*')
+    .eq('user_id', req.user.id);
+
+  if (error) throw error;
+  return res.json({ budgets: (data || []).map(mapBudget) });
 });
 
-app.put('/api/budgets', authMiddleware, (req, res) => {
+app.put('/api/budgets', authMiddleware, async (req, res) => {
   const { budgets } = req.body || {};
   if (!Array.isArray(budgets)) {
     return res.status(400).json({ error: 'budgets array is required.' });
   }
-  const db = readDb();
-  db.budgetsByUser[req.user.id] = budgets;
-  writeDb(db);
-  return res.json({ budgets });
+
+  const rows = budgets.map((b) => ({
+    user_id: req.user.id,
+    category: b.category,
+    limit_amount: Number(b.limit) || 0,
+    warning_threshold: Number(b.warningThreshold) || 80,
+    updated_at: new Date().toISOString(),
+  }));
+
+  const { data, error } = await supabase
+    .from('budgets')
+    .upsert(rows, { onConflict: 'user_id,category' })
+    .select('*');
+
+  if (error) throw error;
+  return res.json({ budgets: (data || []).map(mapBudget) });
 });
 
-// Missed alerts catch-up
-app.get('/api/alerts/missed', authMiddleware, (req, res) => {
-  const since = req.query.since ? new Date(String(req.query.since)).getTime() : 0;
-  const db = readDb();
-  const list = (db.alertsByUser[req.user.id] || []).filter(
-    (a) => new Date(a.createdAt).getTime() > since,
-  );
-  return res.json({ alerts: list });
+// ---------------------------------------------------------------------------
+// Insights (computed from real Supabase data)
+// ---------------------------------------------------------------------------
+app.get('/api/insights', authMiddleware, async (req, res) => {
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*')
+    .eq('user_id', req.user.id);
+
+  if (error) throw error;
+  const expenses = (data || []).map(mapExpense);
+
+  const now = new Date();
+  const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const prevYm = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+  const thisMonth = expenses.filter((e) => e.date.startsWith(ym));
+  const lastMonth = expenses.filter((e) => e.date.startsWith(prevYm));
+
+  const thisMonthTotal = thisMonth.reduce((s, e) => s + e.amount, 0);
+  const lastMonthTotal = lastMonth.reduce((s, e) => s + e.amount, 0);
+
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const forecast = Math.round((thisMonthTotal / Math.max(now.getDate(), 1)) * daysInMonth);
+
+  return res.json({
+    thisMonthTotal,
+    lastMonthTotal,
+    forecast,
+    anomalies: thisMonth.filter((e) => e.isAnomaly),
+    recurring: expenses.filter((e) => e.isRecurring),
+  });
 });
 
-// Express 5 error handler
+// ---------------------------------------------------------------------------
+// Missed Alerts Catch-Up
+// ---------------------------------------------------------------------------
+app.get('/api/alerts/missed', authMiddleware, async (req, res) => {
+  const since = req.query.since ? new Date(String(req.query.since)).toISOString() : new Date(0).toISOString();
+  const { data, error } = await supabase
+    .from('alerts')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .gt('created_at', since)
+    .order('created_at', { ascending: true });
+
+  if (error) throw error;
+  return res.json({ alerts: data || [] });
+});
+
+// Express 5 global error handler
 app.use((err, _req, res, _next) => {
   console.error(err);
-  res.status(500).json({ error: 'Internal server error' });
+  res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
 app.listen(PORT, () => {
-  console.log(`Budgie Express 5 backend running on http://localhost:${PORT}`);
+  console.log(`Budgie Express 5 + Supabase backend running on http://localhost:${PORT}`);
 });
