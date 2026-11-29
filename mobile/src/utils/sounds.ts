@@ -1,5 +1,3 @@
-import { Audio } from 'expo-av';
-
 export type SoundEffectName = 'tap' | 'success' | 'xp' | 'levelUp' | 'alert' | 'error';
 
 const SAMPLE_RATE = 22050;
@@ -42,9 +40,9 @@ function buildWavDataUri(segments: ToneSegment[]): string {
   view.setUint32(4, 36 + dataSize, true);
   writeStr(8, 'WAVE');
   writeStr(12, 'fmt ');
-  view.setUint32(16, 16, true); // PCM
-  view.setUint16(20, 1, true); // Linear PCM
-  view.setUint16(22, 1, true); // Mono
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
   view.setUint32(24, SAMPLE_RATE, true);
   view.setUint32(28, SAMPLE_RATE * 2, true);
   view.setUint16(32, 2, true);
@@ -58,7 +56,6 @@ function buildWavDataUri(segments: ToneSegment[]): string {
     const vol = seg.volume ?? 0.28;
     for (let i = 0; i < count; i++) {
       const t = i / SAMPLE_RATE;
-      // Fast exponential decay envelope for crisp micro-interaction feel
       const env = Math.min(1, i / 80) * Math.exp(-4.5 * (i / count));
       const wave = seg.freq > 0 ? Math.sin(2 * Math.PI * seg.freq * t) : 0;
       const pcm = Math.max(-1, Math.min(1, wave * vol * env));
@@ -71,59 +68,56 @@ function buildWavDataUri(segments: ToneSegment[]): string {
 }
 
 const SOUND_PATTERNS: Record<SoundEffectName, ToneSegment[]> = {
-  // 1. Crisp mechanical tap
   tap: [{ freq: 920, durationSec: 0.035, volume: 0.22 }],
-  // 2. Bright 2-note save chime (C5 -> E5)
   success: [
     { freq: 523.25, durationSec: 0.075, volume: 0.26 },
     { freq: 659.25, durationSec: 0.14, volume: 0.28 },
   ],
-  // 3. Arcade XP coin arpeggio (E5 -> G5 -> B5)
   xp: [
     { freq: 659.25, durationSec: 0.06, volume: 0.24 },
     { freq: 783.99, durationSec: 0.06, volume: 0.26 },
     { freq: 987.77, durationSec: 0.13, volume: 0.28 },
   ],
-  // 4. Triumphant level-up / quest fanfare (C5 -> E5 -> G5 -> C6)
   levelUp: [
     { freq: 523.25, durationSec: 0.07, volume: 0.25 },
     { freq: 659.25, durationSec: 0.07, volume: 0.25 },
     { freq: 783.99, durationSec: 0.07, volume: 0.27 },
     { freq: 1046.5, durationSec: 0.22, volume: 0.3 },
   ],
-  // 5. Budget / anomaly attention double-pulse (A4 -> A4)
   alert: [
     { freq: 440, durationSec: 0.08, volume: 0.26 },
     { freq: 0, durationSec: 0.04, volume: 0 },
     { freq: 440, durationSec: 0.12, volume: 0.28 },
   ],
-  // 6. Soft low error thud
   error: [
     { freq: 210, durationSec: 0.08, volume: 0.28 },
     { freq: 145, durationSec: 0.13, volume: 0.26 },
   ],
 };
 
-const soundCache: Partial<Record<SoundEffectName, Audio.Sound>> = {};
-let audioConfigured = false;
+type PlayerLike = { seekTo: (pos: number) => Promise<void>; play: () => void };
+const playerCache: Partial<Record<SoundEffectName, PlayerLike>> = {};
 
 export async function playSound(name: SoundEffectName, enabled = true): Promise<void> {
   if (!enabled) return;
   try {
-    if (!audioConfigured) {
-      await Audio.setAudioModeAsync({ playsInSilentModeIOS: false, shouldDuckAndroid: true });
-      audioConfigured = true;
-    }
-    let sound = soundCache[name];
-    if (!sound) {
+    // Lazy-require expo-audio so missing native audio never crashes bundle startup
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const expoAudio = require('expo-audio') as {
+      createAudioPlayer?: (source: { uri: string }) => PlayerLike;
+    };
+    if (!expoAudio?.createAudioPlayer) return;
+
+    let player = playerCache[name];
+    if (!player) {
       const uri = buildWavDataUri(SOUND_PATTERNS[name]);
-      const created = await Audio.Sound.createAsync({ uri }, { shouldPlay: true });
-      sound = created.sound;
-      soundCache[name] = sound;
-      return;
+      player = expoAudio.createAudioPlayer({ uri });
+      playerCache[name] = player;
+    } else {
+      await player.seekTo(0);
     }
-    await sound.replayAsync();
+    player.play();
   } catch {
-    // Non-fatal if audio device is unavailable
+    // Non-fatal if audio module or device is unavailable
   }
 }
